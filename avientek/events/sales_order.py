@@ -65,11 +65,18 @@ def carry_forward_quotation_fields(doc, method=None):
 
     qt = frappe.db.get_value(
         "Quotation", quotation_name,
-        ["payment_terms_template", "tc_name", "terms"],
+        ["payment_terms_template", "tc_name", "terms", "custom_end_user", "project_name"],
         as_dict=True,
     )
     if not qt:
         return
+
+    # #0611 (Orders.Mea): End User and Project Name travel from the Quotation
+    # to the Sales Order (shown on the form and the SO print). The mapper
+    # copies same-named fields; this fills them if it did not.
+    for f in ("custom_end_user", "project_name"):
+        if qt.get(f) and not doc.get(f):
+            doc.set(f, qt.get(f))
 
     # Restore payment terms if the Quotation had them
     if qt.payment_terms_template and not doc.payment_terms_template:

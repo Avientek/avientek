@@ -38,6 +38,7 @@ def after_migrate():
 		("create_asset_dam_fields", _create_asset_dam_fields),
 		("create_so_po_special_price_fields", _create_so_po_special_price_fields),
 		("create_po_stock_availability_field", _create_po_stock_availability_field),
+		("create_so_end_user_project_fields", _create_so_end_user_project_fields),
 		# #0608 (Jithin): Brand on Purchase Invoice lines is a standard field,
 		# filled on every line, but hidden — and the report column picker
 		# leaves hidden fields out. Show it so Purchase Invoice reports can
@@ -1024,6 +1025,23 @@ def _create_asset_dam_fields():
 				update_vals["options"] = f["options"]
 			if update_vals:
 				frappe.db.set_value("Custom Field", cf_name, update_vals)
+
+
+def _create_so_end_user_project_fields():
+	"""#0611 (Orders.Mea): End User and Project Name from the Quotation on
+	the Sales Order, under the customer name. Same fieldnames as on the
+	Quotation so the Quotation -> Sales Order mapper copies them;
+	sales_order.carry_forward_quotation_fields fills any it missed."""
+	from frappe.custom.doctype.custom_field.custom_field import create_custom_field
+
+	create_custom_field("Sales Order", {
+		"fieldname": "custom_end_user", "label": "End User", "fieldtype": "Data",
+		"insert_after": "customer_name", "allow_on_submit": 1,
+	})
+	create_custom_field("Sales Order", {
+		"fieldname": "project_name", "label": "Project Name", "fieldtype": "Data",
+		"insert_after": "custom_end_user", "allow_on_submit": 1,
+	})
 
 
 def _create_po_stock_availability_field():
