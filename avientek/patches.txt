@@ -678,3 +678,5 @@ avientek.patches.singapore_gst_zero_rated_template_0601
 avientek.patches.backfill_po_eta_date_0603
 # #0611: End User / Project Name on Sales Order from its Quotation.
 avientek.patches.backfill_so_end_user_project_name_0611
+# #0613: duplicate Payment Ledger rows on Expense Claims (KSA ledger rebuild).
+avientek.patches.delink_duplicate_expense_claim_ple_0613
