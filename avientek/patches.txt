@@ -676,3 +676,5 @@ avientek.patches.backfill_po_special_price_0599
 avientek.patches.singapore_gst_zero_rated_template_0601
 # #0603: ETA Date lost on PO lines by Set SO ETA.
 avientek.patches.backfill_po_eta_date_0603
+# #0611: End User / Project Name on Sales Order from its Quotation.
+avientek.patches.backfill_so_end_user_project_name_0611
