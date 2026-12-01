@@ -43,6 +43,42 @@ def strip_quotation_optional_items(doc, method=None):
         it.idx = i
 
 
+def strip_core_margin_from_quotation_lines(doc, method=None):
+    """#0614 (Orders.Mea, QN-FZCO-26-01233 -> SO-FZCO-26-02842): a Sales
+    Order made from a quote copies ERPNext's per-line Margin / Discount, and
+    ERPNext then re-derives rate = price_list_rate + margin, so the order
+    came out at a different price from the quote (143,179.80 vs 122,042.60).
+    The Avientek Selling Price on the Quotation line is the price; for new
+    orders put that on the line and clear the core margin / discount.
+    Runs before validate so ERPNext's totals use the corrected rate."""
+    if doc.docstatus != 0 or not doc.is_new():
+        return
+    qi_names = [it.quotation_item for it in doc.items if it.get("quotation_item")]
+    if not qi_names:
+        return
+    qi_map = {
+        r.name: r for r in frappe.get_all(
+            "Quotation Item", filters={"name": ["in", qi_names]},
+            fields=["name", "custom_special_rate"],
+        )
+    }
+    for it in doc.items:
+        if not (flt(it.get("margin_rate_or_amount")) or flt(it.get("discount_percentage"))
+                or flt(it.get("discount_amount"))):
+            continue
+        qi = qi_map.get(it.get("quotation_item"))
+        selling = flt(qi.custom_special_rate) if qi else 0
+        if selling <= 0:
+            continue
+        it.margin_type = ""
+        it.margin_rate_or_amount = 0
+        it.rate_with_margin = 0
+        it.discount_percentage = 0
+        it.discount_amount = 0
+        it.price_list_rate = selling
+        it.rate = selling
+
+
 def carry_forward_quotation_fields(doc, method=None):
     """Restore payment terms and other fields from source Quotation.
 
