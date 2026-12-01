@@ -573,6 +573,19 @@ def calc_item_totals(it):
         # The pipeline will re-apply discount if parent has one.
         "custom_discount_amount_value": 0,
         "custom_discount_amount_qty":   0,
+        # #0614 (QN-FZCO-26-01233): ERPNext's own per-line Margin / Discount
+        # must stay empty — the Avientek Selling Price above IS the rate.
+        # ERPNext fills them by itself when a Rate above the Price List Rate
+        # is typed, and its totals then re-derive rate = price_list_rate +
+        # margin (twice once a negative discount_amount builds up), so a
+        # submitted quote showed Selling Price 1,140 but charged 1,640.32.
+        # With these empty, ERPNext's recalculation leaves our rate alone.
+        "margin_type":            "",
+        "margin_rate_or_amount":  0,
+        "rate_with_margin":       0,
+        "base_rate_with_margin":  0,
+        "discount_percentage":    0,
+        "discount_amount":        0,
     })
 
 

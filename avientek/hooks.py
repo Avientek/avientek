@@ -685,6 +685,8 @@ doc_events = {
     },
     "Sales Order": {
         "before_validate": [
+            # #0614: quote lines must not carry ERPNext core margin into the order.
+            "avientek.events.sales_order.strip_core_margin_from_quotation_lines",
             "avientek.events.utils.fill_missing_item_defaults",
             # Sammish 2026-08-06 (ticket #0489): an intercompany SO inherits
             # the originating company's Project, which fails validate_company

@@ -39,6 +39,14 @@ def after_migrate():
 		("create_so_po_special_price_fields", _create_so_po_special_price_fields),
 		("create_po_stock_availability_field", _create_po_stock_availability_field),
 		("create_so_end_user_project_fields", _create_so_end_user_project_fields),
+		# #0614: the Avientek Selling Price drives a quote line's Rate. ERPNext's
+		# own Rate / Margin / Discount on the line, when typed, set a core
+		# margin that later re-priced the quote — make them read-only.
+		("quotation_item_core_pricing_read_only", lambda: [
+			make_property_setter("Quotation Item", f, "read_only", "1", "Check",
+			                     for_doctype=False, validate_fields_for_doctype=False)
+			for f in ("rate", "margin_type", "margin_rate_or_amount",
+			          "discount_percentage", "discount_amount")]),
 		# #0608 (Jithin): Brand on Purchase Invoice lines is a standard field,
 		# filled on every line, but hidden — and the report column picker
 		# leaves hidden fields out. Show it so Purchase Invoice reports can
