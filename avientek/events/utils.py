@@ -1,3 +1,4 @@
+import re
 import frappe
 import json
 from frappe import _
@@ -653,6 +654,76 @@ def autofill_india_sales_taxes_template(doc, method=None, *args, **kwargs):
 
     doc.taxes_and_charges = correct_template
     _apply_template_rows(doc, correct_template)
+
+
+_AETPL_INPUT_INSTATE = "Input GST In-state - AETPL"
+_AETPL_INPUT_OUTSTATE = "Input GST Out-state - AETPL"
+
+
+def _is_gst_tax_row(row, gst_accounts):
+    account = row.get("account_head") or ""
+    return account in gst_accounts or bool(re.search(r"\b[CSI]?GST\b", account))
+
+
+def autofill_india_purchase_taxes_template(doc, method=None, *args, **kwargs):
+    """#0616 (accounts.india1): GST was not calculated on India purchase
+    invoices for services (freight, clearing). The Input GST template was
+    picked, but its GST rows never reached the Taxes table (only a TDS row
+    typed by hand), so India Compliance marked every line "Nil-Rated" and
+    GST came out 0 (PINVLTD26-27-00373: 485,000 freight, no GST).
+
+    For AETPL purchase invoices from a Registered Regular supplier that have
+    NO GST row at all, add the In-state / Out-state Input GST rows (by the
+    supplier's GSTIN state vs the company's) in front of any other rows.
+    Rows typed by the user (GST or TDS) are kept as they are; overseas,
+    unregistered, composition, SEZ and reverse-charge invoices are skipped.
+    Runs before validate so India Compliance then sees the GST rows."""
+    if doc.doctype != "Purchase Invoice" or doc.docstatus != 0:
+        return
+    if doc.get("company") != _AETPL_INDIA or doc.get("is_return"):
+        return
+    # On a new invoice India Compliance fills these later, in validate —
+    # fall back to the Supplier / Company records.
+    supplier = frappe.db.get_value(
+        "Supplier", doc.get("supplier"), ["gst_category", "gstin"], as_dict=True
+    ) or frappe._dict() if doc.get("supplier") else frappe._dict()
+    gst_category = doc.get("gst_category") or supplier.get("gst_category")
+    if gst_category != "Registered Regular" or doc.get("is_reverse_charge"):
+        return
+    supplier_state = (doc.get("supplier_gstin") or supplier.get("gstin") or "")[:2]
+    company_state = (doc.get("company_gstin") or frappe.db.get_value(
+        "Address", {"is_your_company_address": 1, "gstin": ["is", "set"],
+                    "name": ["in", frappe.get_all("Dynamic Link", filters={
+                        "link_doctype": "Company", "link_name": doc.company,
+                        "parenttype": "Address"}, pluck="parent")]},
+        "gstin") or "")[:2]
+    if not (supplier_state.isdigit() and company_state.isdigit()):
+        return
+
+    gst_accounts = set()
+    for row in frappe.get_all(
+        "GST Account", filters={"company": doc.company},
+        fields=["cgst_account", "sgst_account", "igst_account", "cess_account"],
+    ):
+        gst_accounts.update(a for a in row.values() if a)
+    if any(_is_gst_tax_row(t, gst_accounts) for t in (doc.get("taxes") or [])):
+        return
+
+    template = _AETPL_INPUT_INSTATE if supplier_state == company_state else _AETPL_INPUT_OUTSTATE
+    if not frappe.db.exists("Purchase Taxes and Charges Template", {"name": template, "disabled": 0}):
+        return
+
+    from erpnext.controllers.accounts_controller import get_taxes_and_charges
+
+    others = [t.as_dict() for t in (doc.get("taxes") or [])]
+    doc.set("taxes", [])
+    for row in get_taxes_and_charges("Purchase Taxes and Charges Template", template) or []:
+        doc.append("taxes", row)
+    for row in others:
+        for k in ("name", "idx", "parent", "parentfield", "parenttype", "doctype"):
+            row.pop(k, None)
+        doc.append("taxes", row)
+    doc.taxes_and_charges = template
 
 
 # @frappe.whitelist()

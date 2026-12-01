@@ -938,6 +938,8 @@ doc_events = {
     },
     "Purchase Invoice": {
         "before_validate": [
+            # #0616: India service invoices — add the Input GST rows when none were added.
+            "avientek.events.utils.autofill_india_purchase_taxes_template",
             "avientek.events.utils.fill_missing_item_defaults",
             # Rahul + Jithin 2026-05-22 (GRN717 → PI conversion):
             # extend the india_compliance clubbing suppression to PI
