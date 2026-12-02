@@ -1,6 +1,7 @@
 import re
 import frappe
 import json
+from frappe.utils import flt
 from frappe import _
 
 
@@ -654,6 +655,60 @@ def autofill_india_sales_taxes_template(doc, method=None, *args, **kwargs):
 
     doc.taxes_and_charges = correct_template
     _apply_template_rows(doc, correct_template)
+
+
+_ZERO_RATED_DOCTYPES = ("Quotation", "Sales Order", "Delivery Note", "Sales Invoice")
+
+
+def align_zero_rated_item_tax_template(doc, method=None, *args, **kwargs):
+    """#0618 (Accounts KSA, INV-AT-26-00611 / 00603): ZATCA rejected
+    zero-rated exports with BR-S-09 / BR-CO-17. The invoice's VAT row was
+    0% (VAT Zero), but every line still carried the item tax template
+    "KSA VAT 15% - KSA" (the only one in the items' tax table, carried from
+    the Sales Order), so ZATCA read each line as standard-rated 15% with
+    0 VAT. An accepted export (INV-AT-26-00523) has "KSA VAT Zero - KSA" on
+    the lines.
+
+    For Saudi companies, when every tax row on the document is 0%, give each
+    line whose item tax template does not cover one of those tax accounts the
+    company's item tax template that does (e.g. VAT Zero - KSA -> "KSA VAT
+    Zero - KSA"). Documents with a non-zero VAT row are never touched."""
+    if doc.doctype not in _ZERO_RATED_DOCTYPES or doc.docstatus != 0 or not doc.get("company"):
+        return
+    if frappe.get_cached_value("Company", doc.company, "country") != "Saudi Arabia":
+        return
+    taxes = doc.get("taxes") or []
+    if not taxes or any(flt(t.rate) or flt(t.tax_amount) for t in taxes):
+        return
+    accounts = [t.account_head for t in taxes if t.account_head]
+    if not accounts:
+        return
+
+    template_accounts = {}
+    for row in frappe.get_all(
+        "Item Tax Template Detail",
+        filters={"parenttype": "Item Tax Template"},
+        fields=["parent", "tax_type"],
+    ):
+        template_accounts.setdefault(row.parent, set()).add(row.tax_type)
+    company_templates = set(frappe.get_all(
+        "Item Tax Template", filters={"company": doc.company, "disabled": 0}, pluck="name"))
+
+    target = None
+    for account in accounts:
+        matches = sorted(t for t in company_templates if account in template_accounts.get(t, set()))
+        if matches:
+            target = matches[0]
+            break
+    if not target:
+        return
+
+    for it in doc.get("items") or []:
+        current = it.get("item_tax_template")
+        if current and template_accounts.get(current, set()) & set(accounts):
+            continue
+        it.item_tax_template = target
+        it.item_tax_rate = json.dumps({a: 0.0 for a in template_accounts.get(target, set())})
 
 
 _AETPL_INPUT_INSTATE = "Input GST In-state - AETPL"
