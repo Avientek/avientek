@@ -685,6 +685,8 @@ doc_events = {
     },
     "Sales Order": {
         "before_validate": [
+            # #0618: zero-rated (KSA) documents get matching zero-rated item tax templates.
+            "avientek.events.utils.align_zero_rated_item_tax_template",
             # #0614: quote lines must not carry ERPNext core margin into the order.
             "avientek.events.sales_order.strip_core_margin_from_quotation_lines",
             "avientek.events.utils.fill_missing_item_defaults",
@@ -763,6 +765,8 @@ doc_events = {
         # SUP: new quotes must not inherit ordered_qty (blank Sales Order).
         "before_insert": "avientek.events.quotation.reset_ordered_qty_on_new_quotation",
         "before_validate": [
+            # #0618: zero-rated (KSA) documents get matching zero-rated item tax templates.
+            "avientek.events.utils.align_zero_rated_item_tax_template",
             "avientek.events.utils.fill_missing_item_defaults",
             # Sridhar/Jithin 2026-06-12: see Sales Order block above —
             # auto-pick AETPL's GST template before normalize.
@@ -963,6 +967,8 @@ doc_events = {
     },
     "Sales Invoice": {
         "before_validate": [
+            # #0618: zero-rated (KSA) documents get matching zero-rated item tax templates.
+            "avientek.events.utils.align_zero_rated_item_tax_template",
             "avientek.events.utils.fill_missing_item_defaults",
             # Sridhar/Jithin 2026-06-12: India SIs saved without
             # taxes_and_charges produce ₹0 GST (LTD-26-27-00382).
@@ -1025,6 +1031,8 @@ doc_events = {
     "Employee Advance": {"validate": "avientek.events.employee_company.validate_employee_company"},
     "Delivery Note": {
         "before_validate": [
+            # #0618: zero-rated (KSA) documents get matching zero-rated item tax templates.
+            "avientek.events.utils.align_zero_rated_item_tax_template",
             "avientek.events.utils.fill_missing_item_defaults",
             "avientek.events.utils.normalize_gst_treatment_from_template",
             # Symmetry with Quotation / SO / PO / PR (2026-05-22): DN
