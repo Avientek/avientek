@@ -236,10 +236,14 @@ def _rule_matches(rule, doc, today):
     if rule.party_type and rule.party_type != doc.get("party_type"):
         return False
 
-    # Requesting department — resolve PRF owner -> Employee.department,
-    # then walk up parent_department to handle sub-departments.
+    # Requesting department — the Department selected on the PRF; when it is
+    # blank, the PRF owner's Employee.department. Then walk up
+    # parent_department to handle sub-departments.
+    # #0620 (Jithin): Logistics PRFs are raised by Accounts staff with
+    # Department = Logistics, so matching only the owner's department never
+    # matched a "Logistics -> Logistics Manager" rule.
     if rule.requesting_department:
-        owner_dept = _resolve_owner_department(doc)
+        owner_dept = doc.get("department") or _resolve_owner_department(doc)
         if not owner_dept:
             return False
         if not _is_descendant_of(owner_dept, rule.requesting_department):
@@ -317,7 +321,11 @@ def _resolve_owner_department(doc):
     dept = frappe.db.get_value("Employee", {"user_id": owner}, "department")
     if dept:
         return dept
-    return frappe.db.get_value("User", owner, "department")
+    # User has no department column on this site; guard so a rule with a
+    # requesting department does not crash on an owner without an Employee.
+    if frappe.db.has_column("User", "department"):
+        return frappe.db.get_value("User", owner, "department")
+    return None
 
 
 _DEPT_ANCESTRY_GUARD = 16  # cycle protection
