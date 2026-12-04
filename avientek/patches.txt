@@ -680,3 +680,5 @@ avientek.patches.backfill_po_eta_date_0603
 avientek.patches.backfill_so_end_user_project_name_0611
 # #0613: duplicate Payment Ledger rows on Expense Claims (KSA ledger rebuild).
 avientek.patches.delink_duplicate_expense_claim_ple_0613
+# #0620: Logistics PRFs (LLC, FZCO) authorised by the Logistics Manager.
+avientek.patches.prf_logistics_authorise_rules_0620
