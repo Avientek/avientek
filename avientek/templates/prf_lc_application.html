@@ -1,0 +1,82 @@
+{# #0621: LC application page (Application for Issuance of Irrevocable
+   Documentary Credit). Included by the Payment Voucher Fast and Payment
+   Voucher Professional print formats when the PRF is an LC payment.
+   Uses `doc` and `ctx` (get_payment_voucher_context) from the parent. #}
+<div class="page-break"></div>
+
+<table style="margin-bottom:4px;"><tr>
+<td style="font-weight:bold; font-size:11pt;">{{ doc.company|upper }}</td>
+<td style="text-align:right;">Requesting Division: <span class="yellow">{{ doc.department or "" }}</span>
+{% if doc.lc_project_code %}&nbsp;&nbsp;Project Code: <span class="yellow">{{ doc.lc_project_code }}</span>{% endif %}</td>
+</tr></table>
+
+<div class="title">APPLICATION FOR ISSUANCE OF IRREVOCABLE DOCUMENTARY CREDIT</div>
+
+<table class="tbl">
+<tr><td colspan="4" class="header-blue">BENEFICIARY DETAILS</td></tr>
+<tr><td class="lbl">Name of Beneficiary</td><td class="val bold" colspan="3">{{ ctx.supplier_bank.beneficiary_name or ctx.party_name }}</td></tr>
+<tr><td class="lbl">Address of Beneficiary</td><td class="val" colspan="3">{{ ctx.party_address }}</td></tr>
+<tr><td class="lbl">Email</td><td class="val">{{ doc.email or "" }}</td>
+<td class="lbl">Tel / Fax</td><td class="val">{{ doc.get("contact_mobile") or doc.get("contact_phone") or "" }}</td></tr>
+<tr><td class="lbl">Advising Bank Name</td><td class="val bold">{{ ctx.supplier_bank.bank or "" }}</td>
+<td class="lbl">BIC / SWIFT Code</td><td class="val">{{ ctx.supplier_swift }}</td></tr>
+<tr><td class="lbl">Advising Bank Address</td><td class="val" colspan="3">{{ ctx.supplier_bank.get("branch_address") or "" }}</td></tr>
+<tr><td class="lbl">Account No. / IBAN</td><td class="val" colspan="3">{{ ctx.supplier_bank.iban or ctx.supplier_bank.bank_account_no or "" }}</td></tr>
+</table>
+
+<table class="tbl" style="margin-top:8px;">
+<tr><td colspan="4" class="header-blue">L/C DETAILS</td></tr>
+<tr><td class="lbl">L/C Amount &amp; Currency</td><td class="val bold">{{ ctx.tr_total_formatted }}</td>
+<td class="lbl">Tolerance</td><td class="val">{% if doc.lc_tolerance_percent %}+/- {{ frappe.utils.flt(doc.lc_tolerance_percent) }}%{% endif %}</td></tr>
+<tr><td class="lbl">Amount in Words</td><td class="val" colspan="3">{{ ctx.lc_amount_in_words }}</td></tr>
+<tr><td class="lbl">Amount with Tolerance</td><td class="val">{{ ctx.lc_amount_with_tolerance_formatted }}</td>
+<td class="lbl">Confirmation</td><td class="val">{{ doc.lc_confirmation or "" }}</td></tr>
+<tr><td class="lbl">Expiry Date</td><td class="val">{{ frappe.utils.formatdate(doc.lc_expiry_date) if doc.lc_expiry_date else "" }}</td>
+<td class="lbl">Place of Expiry</td><td class="val">{{ doc.lc_place_of_expiry or "" }}</td></tr>
+<tr><td class="lbl">Credit Available With</td><td class="val">{{ doc.lc_available_with or "" }}</td>
+<td class="lbl">Credit Available By</td><td class="val">{{ doc.lc_available_by or "" }}</td></tr>
+{% if doc.lc_deferred_payment_details %}<tr><td class="lbl">Deferred Payment Details</td><td class="val" colspan="3">{{ doc.lc_deferred_payment_details }}</td></tr>{% endif %}
+<tr><td class="lbl">Latest Date of Shipment</td><td class="val">{{ frappe.utils.formatdate(doc.lc_latest_shipment_date) if doc.lc_latest_shipment_date else "" }}</td>
+<td class="lbl">Mode of Shipment</td><td class="val">{{ doc.mode_of_shipment or "" }}</td></tr>
+<tr><td class="lbl">Place of Taking in Charge</td><td class="val">{{ doc.lc_place_of_taking_in_charge or "" }}</td>
+<td class="lbl">Place of Final Destination</td><td class="val">{{ doc.lc_place_of_final_destination or "" }}</td></tr>
+<tr><td class="lbl">Port of Loading</td><td class="val">{{ doc.port_of_loading or "" }}</td>
+<td class="lbl">Port of Discharge</td><td class="val">{{ doc.port_of_discharge or "" }}</td></tr>
+<tr><td class="lbl">COO of Goods</td><td class="val">{{ doc.coo_of_goods or "" }}</td>
+<td class="lbl">Incoterms</td><td class="val">{{ doc.lc_incoterm or "" }}</td></tr>
+<tr><td class="lbl">Shipping Marks</td><td class="val">{{ doc.lc_shipping_marks or "" }}</td>
+<td class="lbl">Insurance Company &amp; Marine Policy</td><td class="val">{{ doc.lc_insurance_details or "" }}</td></tr>
+<tr><td class="lbl">Partial Shipment</td><td class="val">{{ doc.lc_partial_shipment or "" }}</td>
+<td class="lbl">Transhipment</td><td class="val">{{ doc.lc_transhipment or "" }}</td></tr>
+<tr><td class="lbl">Legalisation</td><td class="val">{{ doc.lc_legalisation or "" }}</td>
+<td class="lbl">Documents Presented Within</td><td class="val">{% if doc.lc_presentation_days %}{{ doc.lc_presentation_days }} days after shipment{% endif %}</td></tr>
+<tr><td class="lbl">Brief Description of Goods</td><td class="val" colspan="3">{{ doc.goods_description or "" }}</td></tr>
+</table>
+
+<table class="tbl" style="margin-top:8px;">
+<tr><td colspan="4" class="header-red">DOCUMENTS REQUIRED (ORIGINAL / COPIES)</td></tr>
+<tr><td>Commercial Invoice</td><td class="center" style="width:80px;">{{ doc.lc_doc_commercial_invoice or "-" }}</td>
+<td>Packing List</td><td class="center" style="width:80px;">{{ doc.lc_doc_packing_list or "-" }}</td></tr>
+<tr><td>Delivery Note</td><td class="center">{{ doc.lc_doc_delivery_note or "-" }}</td>
+<td>Insurance Policy</td><td class="center">{{ doc.lc_doc_insurance_policy or "-" }}</td></tr>
+<tr><td>BL / AWB / TCN</td><td class="center">{{ doc.lc_doc_bl_awb or "-" }}</td>
+<td>Certificate of Origin</td><td class="center">{{ doc.lc_doc_coo or "-" }}</td></tr>
+</table>
+
+<table class="tbl" style="margin-top:8px;">
+<tr><td colspan="4" class="header-blue">CONDITIONS &amp; CHARGES</td></tr>
+<tr><td class="lbl">Insurance Covered By</td><td class="val">{{ doc.lc_insurance_covered_by or "" }}</td>
+<td class="lbl">Issuing Bank Charges For</td><td class="val">{{ doc.lc_issuing_bank_charges_by or "" }}</td></tr>
+<tr><td class="lbl">Other Charges For</td><td class="val">{{ doc.lc_other_charges_by or "" }}</td>
+<td class="lbl">PRF Ref.</td><td class="val bold">{{ doc.name }}</td></tr>
+<tr><td class="lbl">Other Conditions</td><td class="val" colspan="3">{{ doc.lc_other_conditions or "" }}</td></tr>
+</table>
+
+<table class="sig" style="margin-top:30px;">
+<tr>
+<td>Procurement<br/>{% set s = (ctx.signers.get("Prepared") or {}) %}{% set img = s.get("signature_image") %}{% if img %}<img src="{{ img }}" class="sig-img" /><br/>{% endif %}<small>{{ ctx.prepared_by_name or "" }}</small></td>
+<td>Authorised<br/>{% set s = (ctx.signers.get("Authorised") or {}) %}{% set img = s.get("signature_image") or (ctx.signature_images.get("Authorised") or {}).get("image") %}{% if img %}<img src="{{ img }}" class="sig-img" /><br/>{% endif %}<small>{{ s.get("full_name") or "" }}</small></td>
+<td>Finance<br/>{% set s = (ctx.signers.get("Approved Level 1") or {}) %}{% set img = s.get("signature_image") or (ctx.signature_images.get("Approved Level 1") or {}).get("image") %}{% if img %}<img src="{{ img }}" class="sig-img" /><br/>{% endif %}<small>{{ s.get("full_name") or "" }}</small></td>
+<td>General Manager<br/>{% set s = (ctx.signers.get("Approved Level 2") or {}) %}{% set img = s.get("signature_image") or (ctx.signature_images.get("Approved Level 2") or {}).get("image") %}{% if img %}<img src="{{ img }}" class="sig-img" /><br/>{% endif %}<small>{{ s.get("full_name") or "" }}</small></td>
+</tr>
+</table>

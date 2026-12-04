@@ -2393,12 +2393,17 @@ frappe.ui.form.on('Payment Request Form', {
         // direct-assign so reopening a saved TR/LC voucher doesn't
         // re-dirty the form when the async callback writes back the
         // already-stored value.
-        const apply = function (newVal) {
+        // #0621: is_lc_payment = LC mode (not Trust Receipt) → shows the
+        // LC Application Details section; the server sets the same flags.
+        const apply = function (newVal, isLc) {
             const target = newVal ? 1 : 0;
+            const lcTarget = isLc ? 1 : 0;
             const cur = frm.doc.is_tr_lc_payment ? 1 : 0;
-            if (cur !== target) {
+            const lcCur = frm.doc.is_lc_payment ? 1 : 0;
+            if (cur !== target || lcCur !== lcTarget) {
                 frm.doc.is_tr_lc_payment = target;
-                try { frm.refresh_field("is_tr_lc_payment"); } catch (e) {}
+                frm.doc.is_lc_payment = lcTarget;
+                try { frm.refresh_fields(); } catch (e) {}
             }
         };
         if (frm.doc.payment_mode) {
@@ -2411,7 +2416,9 @@ frappe.ui.form.on('Payment Request Form', {
                 },
                 callback: function(r) {
                     if (r.message) {
-                        apply(r.message.custom_is_tr || r.message.custom_is_lc);
+                        const isTr = !!r.message.custom_is_tr;
+                        const isLc = !!r.message.custom_is_lc && !isTr;
+                        apply(isTr || isLc, isLc);
                     } else {
                         apply(0);
                     }

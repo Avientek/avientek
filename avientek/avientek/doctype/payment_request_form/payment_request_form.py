@@ -22,7 +22,7 @@ from frappe import ValidationError, _, qb, scrub, throw
 from frappe.query_builder.functions import Sum
 from frappe.query_builder.utils import DocType
 from pypika import Order
-from frappe.utils import flt, getdate, nowdate
+from frappe.utils import cint, flt, getdate, money_in_words, nowdate
 from frappe.contacts.doctype.address.address import get_address_display
 from pypika.terms import ExistsCriterion
 from frappe.query_builder import AliasedQuery, Criterion, Table
@@ -64,12 +64,69 @@ _PRF_TERMINAL_FROZEN_STATES = {
 }
 
 
+# #0621: LC application fields that must be filled before authorisation.
+_LC_REQUIRED_FIELDS = (
+	"lc_expiry_date", "lc_place_of_expiry", "lc_available_with",
+	"lc_available_by", "lc_latest_shipment_date", "port_of_loading",
+	"port_of_discharge", "coo_of_goods", "mode_of_shipment", "lc_incoterm",
+	"lc_partial_shipment", "lc_transhipment", "lc_presentation_days",
+	"goods_description",
+)
+
+
 class PaymentRequestForm(Document):
 	def validate(self):
 		self._guard_bank_edits_after_submit()
 		self._set_internal_transfer_title()
 		self._dedupe_attachments()
 		self._set_is_internal_party()
+		self._set_tr_lc_flags()
+		self._validate_lc_application()
+
+	def _set_tr_lc_flags(self):
+		"""#0621: set the TR/LC flags from the Mode of Payment on the
+		server too. The form only set them in the browser, so the "LC"
+		mode (not ticked as LC on its Mode of Payment) never showed the
+		LC section or printed the application page.
+
+		Drafts only: submitted PRFs keep what they were approved with."""
+		if self.docstatus != 0:
+			return
+		is_tr = is_lc = 0
+		if self.payment_mode:
+			flags = frappe.db.get_value(
+				"Mode of Payment", self.payment_mode,
+				["custom_is_tr", "custom_is_lc"], as_dict=True,
+			) or {}
+			is_tr = cint(flags.get("custom_is_tr"))
+			is_lc = cint(flags.get("custom_is_lc")) and not is_tr
+		self.is_tr_lc_payment = 1 if (is_tr or is_lc) else 0
+		self.is_lc_payment = 1 if is_lc else 0
+
+	def _validate_lc_application(self):
+		"""#0621: an LC PRF needs its LC application details before it is
+		sent for authorisation or authorised."""
+		if not self.get("is_lc_payment") or self.docstatus != 0:
+			return
+		ws = (self.workflow_state or "").strip()
+		if ws not in ("Pending Authorisation", "Authorised"):
+			return
+		before = self.get_doc_before_save()
+		if before and (before.get("workflow_state") or "").strip() == ws:
+			return  # plain save inside the same state
+		missing = [
+			_(self.meta.get_label(f))
+			for f in _LC_REQUIRED_FIELDS
+			if not self.get(f)
+		]
+		if missing:
+			frappe.throw(
+				_("Please fill the LC application details before {0}:<br>{1}").format(
+					_("authorising") if ws == "Authorised" else _("sending for authorisation"),
+					"<br>".join("&bull; " + m for m in missing),
+				),
+				title=_("LC Details Missing"),
+			)
 
 	def _set_is_internal_party(self):
 		"""Sammish 2026-05-16 (Jithin): pre-compute the `is_internal_party`
@@ -5073,6 +5130,19 @@ def get_payment_voucher_context(docname):
         # Always matches the currency tr_total was summed in (see TR/LC
         # block above) so the printed label and amount stay coherent.
         "tr_currency": tr_currency_for_total,
+        # #0621: LC application page — amount in words and the amount
+        # including the tolerance, in the same currency as the TR/LC total.
+        "lc_amount_in_words": (
+            money_in_words(tr_total, tr_currency_for_total) if doc.get("is_lc_payment") else ""
+        ),
+        "lc_amount_with_tolerance_formatted": (
+            fmt_money(
+                tr_total * (1 + flt(doc.get("lc_tolerance_percent")) / 100.0),
+                currency=tr_currency_for_total,
+            )
+            if doc.get("is_lc_payment") and flt(doc.get("lc_tolerance_percent"))
+            else ""
+        ),
         "posting_date_fmt": formatdate(doc.posting_date, "d-M-yyyy") if doc.posting_date else "",
         "cheque_date_fmt": formatdate(doc.cheque_date, "d-M-yyyy") if doc.cheque_date else "",
         "issued_amount_fmt": fmt_money(flt(doc.issued_amount or 0), currency=doc.issued_currency or company_currency),
