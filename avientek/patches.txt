@@ -682,3 +682,5 @@ avientek.patches.backfill_so_end_user_project_name_0611
 avientek.patches.delink_duplicate_expense_claim_ple_0613
 # #0620: Logistics PRFs (LLC, FZCO) authorised by the Logistics Manager.
 avientek.patches.prf_logistics_authorise_rules_0620
+# #0621: LC Mode of Payment flagged as LC so LC PRFs get the LC application form.
+avientek.patches.prf_lc_mode_of_payment_flag_0621
