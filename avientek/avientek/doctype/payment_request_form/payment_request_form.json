@@ -11,6 +11,7 @@
   "type_of_payment_section",
   "naming_series",
   "payment_type",
+  "payment_category",
   "company",
   "column_break_4",
   "posting_date",
@@ -901,6 +902,18 @@
    "hidden": 1,
    "label": "Is LC Payment",
    "read_only": 1
+  },
+  {
+   "fieldname": "payment_category",
+   "fieldtype": "Link",
+   "label": "Payment Category",
+   "options": "PRF Payment Category",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "in_preview": 1,
+   "mandatory_depends_on": "eval:doc.docstatus==0 && in_list(['', 'Draft', 'Pending Authorisation'], doc.workflow_state || '')",
+   "link_filters": "[[\"PRF Payment Category\",\"enabled\",\"=\",1]]",
+   "description": "Pick a category, or type a new one and choose \"Create a new PRF Payment Category\"."
   }
  ],
  "index_web_pages_for_search": 1,
@@ -917,7 +930,7 @@
    "link_fieldname": "custom_payment_request_form"
   }
  ],
- "modified": "2026-12-04 14:55:44.902764",
+ "modified": "2026-12-05 09:28:30.906181",
  "modified_by": "support@quarkcs.com",
  "module": "Avientek",
  "name": "Payment Request Form",

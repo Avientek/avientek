@@ -684,3 +684,5 @@ avientek.patches.delink_duplicate_expense_claim_ple_0613
 avientek.patches.prf_logistics_authorise_rules_0620
 # #0621: LC Mode of Payment flagged as LC so LC PRFs get the LC application form.
 avientek.patches.prf_lc_mode_of_payment_flag_0621
+# #0624: Payment Category on PRF (default categories).
+avientek.patches.seed_prf_payment_categories_0624

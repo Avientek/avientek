@@ -80,8 +80,21 @@ class PaymentRequestForm(Document):
 		self._set_internal_transfer_title()
 		self._dedupe_attachments()
 		self._set_is_internal_party()
+		self._validate_payment_category()
 		self._set_tr_lc_flags()
 		self._validate_lc_application()
+
+	def _validate_payment_category(self):
+		"""#0624: Payment Category is mandatory while the PRF is being
+		prepared (Draft / Pending Authorisation). PRFs already further in
+		the approval flow are not blocked."""
+		if self.docstatus != 0 or self.get("payment_category"):
+			return
+		if (self.workflow_state or "Draft").strip() in ("Draft", "Pending Authorisation"):
+			frappe.throw(
+				_("Please select a Payment Category."),
+				title=_("Payment Category Missing"),
+			)
 
 	def _set_tr_lc_flags(self):
 		"""#0621: set the TR/LC flags from the Mode of Payment on the
