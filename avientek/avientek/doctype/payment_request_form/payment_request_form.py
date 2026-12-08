@@ -4,6 +4,7 @@
 import frappe
 import io
 import os
+import re
 import base64
 import requests
 # pypdf removed the legacy `PdfMerger` in 5.0 (frappe 15.120.1 pins
@@ -2892,6 +2893,65 @@ def _read_local_pdf(file_url):
         return None
 
 
+_COMBINED_UNSAFE_CHARS = re.compile(r'[\\/:*?"<>|%#&;,]+')
+_SHORT_NAME_STOPWORDS = {"al", "el", "the", "m/s", "ms", "m/s.", "mr", "mrs"}
+
+
+def _short_party_name(doc):
+    """#0626: short party name for the combined PDF file name.
+
+    Suppliers/Customers use the first word of the name ("Yealink Network
+    Technology Co., Ltd." -> "Yealink"); a short leading word like "Al" or
+    "The" keeps the next word too ("Al Futtaim ..." -> "Al Futtaim").
+    Customers with an Alias use the alias. Employees keep their full name.
+    Internal Transfers have no party, so they read "Internal Transfer".
+    """
+    if doc.payment_type == "Internal Transfer":
+        return "Internal Transfer"
+    if doc.party_type == "Customer" and doc.party:
+        alias = frappe.db.get_value("Customer", doc.party, "alias") if frappe.get_meta("Customer").has_field("alias") else None
+        if alias:
+            return alias.strip()
+    name = (doc.party_name or doc.party or "").strip()
+    if not name or doc.party_type == "Employee":
+        return name
+    words = _COMBINED_UNSAFE_CHARS.sub(" ", name).replace(".", " ").split()
+    if not words:
+        return ""
+    short = [words[0]]
+    if (len(words[0]) <= 2 or words[0].lower() in _SHORT_NAME_STOPWORDS) and len(words) > 1:
+        short.append(words[1])
+    return " ".join(short)
+
+
+def _combined_pdf_filename(doc):
+    """#0626 (Jithin): "<Voucher No> <Party short> <PRF category>.pdf",
+    e.g. "AVFZC-03162 Yealink Supplier Payment.pdf"."""
+    parts = [doc.name, _short_party_name(doc), doc.get("payment_category") or ""]
+    stem = " ".join(p.strip() for p in parts if p and p.strip())
+    stem = re.sub(r"\s+", " ", _COMBINED_UNSAFE_CHARS.sub(" ", stem)).strip()
+    return f"{stem}.pdf"
+
+
+def _is_combined_pdf_file(file_name, docname, expected_name=None):
+    """True for a combined PDF this PRF generated, so it is never merged
+    back into the next bundle or printed as a PRF attachment.
+
+    Matches the legacy "<docname>_combined*.pdf" names and the #0626 name,
+    including the 6-character suffix Frappe adds when the name is taken.
+    """
+    n = (file_name or "").strip().lower()
+    if not n.endswith(".pdf"):
+        return False
+    if n.startswith(f"{docname}_combined".lower()):
+        return True
+    if expected_name:
+        stem = expected_name.strip().lower()[:-4]
+        if n == f"{stem}.pdf" or re.fullmatch(re.escape(stem) + r"[0-9a-f]{6}\.pdf", n):
+            return True
+    return False
+
+
 def _build_combined_pdf_bytes(docname, progress_cb=None):
     """Builds the merged Payment Voucher PDF and returns the bytes.
 
@@ -2967,10 +3027,11 @@ def _build_combined_pdf_bytes(docname, progress_cb=None):
     # the NEW one. Jithin saw the "PRF Attachment: <docname>_combined…"
     # header repeated. Match any filename starting with
     # `{docname}_combined` AND ending with `.pdf`.
-    _combined_prefix = f"{docname}_combined"
+    # #0626: combined PDFs are now named "<voucher> <party> <category>.pdf";
+    # _is_combined_pdf_file matches both the new and the legacy names.
+    _combined_name = _combined_pdf_filename(doc)
     def _is_combined_self(file_name):
-        n = (file_name or "").strip().lower()
-        return n.startswith(_combined_prefix.lower()) and n.endswith(".pdf")
+        return _is_combined_pdf_file(file_name, docname, _combined_name)
     # Sammish 2026-05-16: also exclude doc.bank_letter from the sidebar
     # loop. Without this, Jithin saw the bank letter appear TWICE in the
     # combined PDF — once via step 3 (the explicit doc.bank_letter
@@ -3463,19 +3524,22 @@ def _build_and_attach_combined_pdf(docname, user, notify=True):
     try:
         pdf_bytes = _build_combined_pdf_bytes(docname, progress_cb=_progress)
         print(f"[PRF PDF {docname}] build_bytes total: {_time.time()-t_overall:.2f}s")
-        filename = f"{docname}_combined.pdf"
+        filename = _combined_pdf_filename(frappe.get_doc("Payment Request Form", docname))
 
         # Remove any older combined PDF attached to this PRF so the user
         # always sees the latest one only — avoids attachment clutter.
-        old_files = frappe.get_all(
-            "File",
-            filters={
-                "attached_to_doctype": "Payment Request Form",
-                "attached_to_name": docname,
-                "file_name": filename,
-            },
-            fields=["name"],
-        )
+        # #0626: also clears the legacy "<docname>_combined*.pdf" files.
+        old_files = [
+            f for f in frappe.get_all(
+                "File",
+                filters={
+                    "attached_to_doctype": "Payment Request Form",
+                    "attached_to_name": docname,
+                },
+                fields=["name", "file_name"],
+            )
+            if _is_combined_pdf_file(f.file_name, docname, filename)
+        ]
         for f in old_files:
             try:
                 frappe.delete_doc("File", f.name, ignore_permissions=True, force=True)
@@ -3497,13 +3561,20 @@ def _build_and_attach_combined_pdf(docname, user, notify=True):
                 except TypeError:
                     # Some Frappe versions use a _dict that only supports attribute access.
                     setattr(frappe.local.conf, "max_file_size", 200 * 1024 * 1024)
-            file_doc = save_file(
-                fname=filename,
-                content=pdf_bytes,
-                dt="Payment Request Form",
-                dn=docname,
-                is_private=1,
-            )
+            # #0626: create the File directly. frappe's legacy save_file
+            # writes the bytes once under the plain name and the File
+            # record then saves a second copy with a random suffix
+            # ("..._combined1b932f.pdf"), leaving an orphan on disk and an
+            # unreadable name. A single File insert keeps the exact name.
+            file_doc = frappe.get_doc({
+                "doctype": "File",
+                "file_name": filename,
+                "attached_to_doctype": "Payment Request Form",
+                "attached_to_name": docname,
+                "is_private": 1,
+                "content": pdf_bytes,
+            })
+            file_doc.save(ignore_permissions=True)
         finally:
             if getattr(frappe.local, "conf", None) is not None:
                 try:
@@ -3594,7 +3665,9 @@ def download_payment_pdf(docname, mode="enqueue"):
 
     if mode == "sync":
         pdf_bytes = _build_combined_pdf_bytes(docname)
-        frappe.local.response.filename = f"{docname}_combined.pdf"
+        frappe.local.response.filename = _combined_pdf_filename(
+            frappe.get_doc("Payment Request Form", docname)
+        )
         frappe.local.response.filecontent = pdf_bytes
         frappe.local.response.type = "download"
         return
@@ -4573,8 +4646,17 @@ def get_payment_voucher_context(docname):
     if doc.payment_type == "Internal Transfer" and doc.receiving_bank:
         receiving_bank_details = frappe.db.get_value(
             "Bank Account", doc.receiving_bank,
-            ["bank", "bank_account_no", "iban"], as_dict=True
+            ["bank", "bank_account_no", "iban", "beneficiary_name", "account_name"],
+            as_dict=True
         ) or {}
+        # #0627: Internal Transfer voucher shows the beneficiary. Company bank
+        # accounts often leave the custom beneficiary_name blank, so fall back
+        # to account_name (same rule as the PRF Summary report).
+        receiving_bank_details["beneficiary_display"] = (
+            receiving_bank_details.get("beneficiary_name")
+            or receiving_bank_details.get("account_name")
+            or ""
+        )
 
     # Supplier/party bank details — show for Supplier, Employee, Customer.
     # Cascaded fallback: explicit selection -> default Bank Account -> any
@@ -4914,7 +4996,7 @@ def get_payment_voucher_context(docname):
         # variant, letting stale combined PDFs leak back in as sidebar
         # attachments → "PRF Attachment: <docname>_combined…" header
         # repeated in the print output.
-        _combined_prefix_lc = f"{docname}_combined".lower()
+        _combined_name = _combined_pdf_filename(doc)
         # Sammish 2026-05-16: same de-dup as combined PDF builder — the
         # bank letter and Additional Documents rows are rendered as
         # their own sections in the print, so picking them up again here
@@ -4940,7 +5022,7 @@ def get_payment_voucher_context(docname):
             fname = (f.file_name or "").strip()
             furl = (f.file_url or "").strip()
             fname_lc = fname.lower()
-            if fname_lc.startswith(_combined_prefix_lc) and fname_lc.endswith(".pdf"):
+            if _is_combined_pdf_file(fname, docname, _combined_name):
                 continue
             if furl and furl == _print_bank_letter_url:
                 continue
