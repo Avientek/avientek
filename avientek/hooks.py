@@ -296,6 +296,8 @@ doctype_js = {
 	"Delivery Note": "public/js/delivery_note.js",
 	"Customer": "public/js/customer.js",
 	"Project": "public/js/project.js",
+	# #0631: "Void this Draft" button on Draft Stock Entries.
+	"Stock Entry": "public/js/stock_entry.js",
 }
 doctype_list_js = {
 	"Sales Order": ["public/js/sales_order_list.js", "public/js/report_download.js"],
@@ -309,11 +311,15 @@ doctype_list_js = {
 		"public/js/report_download.js",
 		# Jithin 2026-06-19: red "Cancelled (Voided)" indicator on
 		# the list view for voided Drafts.
-		"public/js/delivery_note_list.js",
+		"public/js/void_draft_list.js",
 	],
 	"Purchase Receipt": "public/js/report_download.js",
 	"Material Request": "public/js/report_download.js",
-	"Stock Entry": "public/js/report_download.js",
+	"Stock Entry": [
+		"public/js/report_download.js",
+		# #0631: red "Cancelled (Voided)" on voided Draft Stock Entries.
+		"public/js/void_draft_list.js",
+	],
 	"Payment Entry": "public/js/report_download.js",
 	"Journal Entry": "public/js/report_download.js",
 	"Item": "public/js/report_download.js",
@@ -1066,7 +1072,11 @@ doc_events = {
         "on_cancel": "avientek.events.warranty.on_delivery_note_cancel",
     },
     "Stock Entry": {
+        # #0631: Void Draft rules (one-way, reason, locked once voided).
+        "before_save": "avientek.events.stock_entry_void.validate_void_state",
         "before_submit": [
+            # #0631: must run first so a voided draft gets a clear message.
+            "avientek.events.stock_entry_void.block_submit_when_voided",
             # Sridhar 2026-06-01 (Phase 1, negative-stock cleanup): independent
             # submit-time guard against per-batch negatives. Only blocks rows
             # with a source warehouse (Material Issue / Material Transfer /

@@ -1,4 +1,5 @@
-// ── Avientek List View customization for Delivery Note ──
+// ── Avientek List View: voided Drafts (Delivery Note, Stock Entry) ──
+// #0631: Stock Entry added (was delivery_note_list.js).
 // Jithin 2026-06-19: voided Drafts show a red "Cancelled (Voided)"
 // indicator in the list view instead of the default orange "Draft"
 // badge. The DN stays at docstatus=0 (so the naming series is
@@ -24,6 +25,7 @@
 // query (list view, form toolbar, report view, quick-list widget)
 // honors the void state.
 (function () {
+	const VOID_DOCTYPES = ["Delivery Note", "Stock Entry"];
 	if (!frappe.get_indicator || frappe.get_indicator.__avientek_void_wrapped) {
 		return;
 	}
@@ -32,7 +34,7 @@
 	frappe.get_indicator = function (doc, doctype, show_workflow_state) {
 		const dt = doctype || (doc && doc.doctype);
 		if (
-			dt === "Delivery Note" &&
+			VOID_DOCTYPES.includes(dt) &&
 			doc &&
 			cint(doc.docstatus) === 0 &&
 			cint(doc.custom_is_void)
@@ -53,13 +55,15 @@
 	// the listview_settings.add_fields on every route change to
 	// survive ERPNext's wholesale replace.
 	const ensure_field_in_list_query = function () {
-		const s = frappe.listview_settings["Delivery Note"] || {};
-		const fields = s.add_fields || [];
-		if (fields.indexOf("custom_is_void") === -1) {
-			fields.push("custom_is_void");
-			s.add_fields = fields;
-		}
-		frappe.listview_settings["Delivery Note"] = s;
+		VOID_DOCTYPES.forEach(function (dt) {
+			const s = frappe.listview_settings[dt] || {};
+			const fields = s.add_fields || [];
+			if (fields.indexOf("custom_is_void") === -1) {
+				fields.push("custom_is_void");
+				s.add_fields = fields;
+			}
+			frappe.listview_settings[dt] = s;
+		});
 	};
 	ensure_field_in_list_query();
 	setTimeout(ensure_field_in_list_query, 0);
@@ -68,7 +72,7 @@
 	if (frappe.router && frappe.router.on) {
 		frappe.router.on("change", function () {
 			const route = frappe.get_route ? frappe.get_route() : [];
-			if (route && route[0] === "List" && route[1] === "Delivery Note") {
+			if (route && route[0] === "List" && VOID_DOCTYPES.includes(route[1])) {
 				setTimeout(ensure_field_in_list_query, 0);
 				setTimeout(ensure_field_in_list_query, 250);
 			}
