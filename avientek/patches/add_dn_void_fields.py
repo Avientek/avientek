@@ -52,7 +52,7 @@ _FIELDS = [
         # in_list_view=1 forces Frappe to SELECT this field on every
         # list-view query (independent of listview_settings.add_fields
         # which runs too late to make it into the initial fetch). The
-        # listview customization at public/js/delivery_note_list.js
+        # listview customization at public/js/void_draft_list.js
         # then reads doc.custom_is_void to render the red
         # "Cancelled (Voided)" indicator.
         "in_list_view": 1,
