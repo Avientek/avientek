@@ -134,6 +134,10 @@ def get_permission_query_conditions(user=None):
         if dept_clause:
             clauses.append(dept_clause)
 
+    # #0632: the creator of a Purchase Order can view the PRFs raised
+    # against that PO (opened from the PO's Connections). Read only.
+    clauses.append(_po_creator_clause(tbl, user))
+
     # 2026-10-09 (Jithin): a Draft is still being prepared by the requester —
     # authorisers see it only after "Submit for Authorisation".
     not_draft = f"IFNULL({tbl}.workflow_state, '') != 'Draft'"
@@ -145,7 +149,7 @@ def get_permission_query_conditions(user=None):
     return "(" + " OR ".join(clauses) + ")"
 
 
-def has_permission(doc, user=None, permission_type=None):
+def has_permission(doc, user=None, permission_type=None, ptype=None):
     """Single-doc check — must stay in sync with the SQL above.
 
     Wired from avientek/hooks.py:
@@ -193,12 +197,42 @@ def has_permission(doc, user=None, permission_type=None):
     if doc_dept and doc_dept in _user_dept_subtree(user):
         return True
 
+    # #0632: creator of a Purchase Order on this PRF — view only.
+    # Frappe passes the permission type as `ptype` (frappe.call drops
+    # unknown kwargs), so read that first.
+    if (ptype or permission_type or "read") in _VIEW_PTYPES and doc_name and _is_po_creator(doc_name, user):
+        return True
+
     return False
 
 
 # ---------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------
+
+# #0632: permission types a PO creator gets on PRFs of their PO.
+_VIEW_PTYPES = frozenset({"read", "print", "email"})
+
+
+def _po_creator_clause(tbl, user):
+    """PRFs that have a line pointing at a Purchase Order the user created."""
+    u = frappe.db.escape(user)
+    return (
+        "EXISTS (SELECT 1 FROM `tabPayment Request Reference` prr"
+        " INNER JOIN `tabPurchase Order` po ON po.name = prr.document_reference"
+        f" WHERE prr.parent = {tbl}.name AND prr.parenttype = 'Payment Request Form'"
+        f" AND po.owner = {u})"
+    )
+
+
+def _is_po_creator(prf_name, user):
+    return bool(frappe.db.sql(
+        """SELECT 1 FROM `tabPayment Request Reference` prr
+        INNER JOIN `tabPurchase Order` po ON po.name = prr.document_reference
+        WHERE prr.parent = %s AND prr.parenttype = 'Payment Request Form'
+        AND po.owner = %s LIMIT 1""",
+        (prf_name, user),
+    ))
 
 
 def _in_clause(column_sql, values):
