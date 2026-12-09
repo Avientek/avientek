@@ -20,18 +20,21 @@
 		if (!route || route.length < 3 || String(route[2]).toLowerCase() !== "report") return;
 		if (typeof cur_list === "undefined" || !cur_list || !cur_list.page) return;
 		if (typeof cur_list.page.add_button !== "function") return;
+		// #0633: cur_list must be THIS route's Report view. Right after a
+		// route change it can still be the previous list/report object.
+		if (cur_list.doctype !== route[1]) return;
+		if (cur_list.view_name && cur_list.view_name !== "Report") return;
 
-		// Dedupe by walking visible buttons near the page head. We use a
-		// wide selector because Frappe's page action container differs a
-		// little across versions (.page-actions / .standard-actions /
-		// page-head .btn-group). If we find ANY button that renders the
-		// exact text "Report Download" in the top area, skip — otherwise
-		// the poller would stack a new button on every tick.
-		var already = false;
-		$('.page-head button, .page-actions button, .standard-actions button').each(function () {
-			var txt = (this.textContent || "").trim();
-			if (txt === BUTTON_TEXT) { already = true; return false; }
-		});
+		// Dedupe on THIS page only. Frappe keeps earlier pages in the DOM
+		// (hidden); a document-wide search found the button on the
+		// previous report view and never added it here (#0633: button
+		// missing until the page was refreshed).
+		var already = $(cur_list.page.wrapper).find("[data-rpt-dl]").length > 0;
+		if (!already) {
+			$(cur_list.page.wrapper).find(".page-head button, .page-actions button, .standard-actions button").each(function () {
+				if ((this.textContent || "").trim() === BUTTON_TEXT) { already = true; return false; }
+			});
+		}
 		if (already) return;
 
 		var $btn;
