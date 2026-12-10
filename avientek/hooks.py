@@ -1182,6 +1182,9 @@ override_whitelisted_methods = {
 	"frappe.desk.reportview.export_query": "avientek.api.quotation_access.restricted_export_query",
 	"frappe.core.doctype.data_import.data_import.download_template": "avientek.api.quotation_access.restricted_download_template",
 	"frappe.desk.query_report.run": "avientek.api.quotation_access.restricted_query_report_run",
+	# #0625: ksa_compliance 0.63 throws "not found" for unsaved invoices,
+	# which stops the SI form refresh (Get Items From missing).
+	"ksa_compliance.ksa_compliance.doctype.sales_invoice_additional_fields.sales_invoice_additional_fields.get_zatca_integration_status": "avientek.overrides.zatca_status.get_zatca_integration_status",
 }
 # override_whitelisted_methods = {
 # 	# "frappe.desk.doctype.event.event.get_events": "avientek.event.get_events"
