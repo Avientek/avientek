@@ -12,6 +12,17 @@ frappe.listview_settings["Quotation"] = {
 			};
 		}
 
+		// #0634: the "Party" filter is a Dynamic Link that only searches once
+		// "Quotation To" is filled, so typing a customer name found nothing and
+		// filtered on the typed text (0 results). Default it to Customer.
+		const party = listview.page.fields_dict.party_name;
+		if (party) {
+			party.df.get_options = () =>
+				(listview.page.fields_dict.quotation_to &&
+					listview.page.fields_dict.quotation_to.get_value()) ||
+				"Customer";
+		}
+
 		if (frappe.model.can_create("Sales Order")) {
 			listview.page.add_action_item(__("Sales Order"), () => {
 				erpnext.bulk_transaction_processing.create(listview, "Quotation", "Sales Order");
