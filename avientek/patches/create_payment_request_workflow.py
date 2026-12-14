@@ -204,11 +204,12 @@ def execute():
 	# Approved Level 2 is already submitted (doc_status=1), so cannot be reverted to Rejected (doc_status=0).
 	# Jithin 2026-05-12: Accounts Manager should NOT be able to Reject *after* Authorisation —
 	# they did the authorise step, the reject decision belongs to the upstream approvers.
-	# (Reject from "Approved Level 1" keeps Accounts Manager.)
+	# Jithin 2026-12-11 (#0635, AVLTD-02180): the same applies at
+	# "Approved Level 1" — only the Level 1 approver (Finance Manager) or the
+	# Level 2 approvers (General Manager / Director) may Reject. Finance
+	# Controller keeps its Cancel action at every level (below).
 	for from_state in ["Authorised", "Approved Level 1"]:
-		reject_roles = ["Accounts Manager", "Finance Manager", "General Manager", "Director"]
-		if from_state == "Authorised":
-			reject_roles = [r for r in reject_roles if r != "Accounts Manager"]
+		reject_roles = ["Finance Manager", "General Manager", "Director"]
 		for role in reject_roles:
 			wf.append("transitions", {
 				"state": from_state, "action": "Reject", "next_state": "Rejected",
