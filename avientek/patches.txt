@@ -690,3 +690,5 @@ avientek.patches.seed_prf_payment_categories_0624
 avientek.patches.add_stock_entry_void_fields_0631
 # #0635: Accounts Manager cannot Reject PRF at Approved Level 1.
 avientek.patches.prf_l1_reject_remove_accounts_manager_0635
+# #0637: PRF Bank Letter = party letter, not the issuing bank letter.
+avientek.patches.prf_bank_letter_party_not_issued_0637
