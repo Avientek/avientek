@@ -1,6 +1,30 @@
 // Copyright (c) 2023, Craft and contributors
 // For license information, please see license.txt
 {% include "erpnext/public/js/controllers/accounts.js" %}
+
+// #0638: fields only Finance Controller may change on a submitted PRF
+// (mirror of _PRF_FC_ONLY_FIELDS_AFTER_SUBMIT in payment_request_form.py).
+const FC_ONLY_FIELDS_AFTER_SUBMIT = [
+	"payment_type", "payment_category", "posting_date", "voucher_date",
+	"cost_center", "department", "party_type", "party",
+	"supplier", "issued_amount",
+	"custom_advance_amount", "custom_advance_reference", "cheque_no",
+	"receiving_amount", "currency", "conversion_rate", "tr_type",
+	"port_of_loading", "port_of_discharge", "coo_of_goods", "mode_of_shipment",
+	"goods_description", "has_proforma_invoice", "has_purchase_order",
+	"has_commercial_invoice", "has_bl_awb", "has_delivery_note",
+	"has_bill_of_entry", "lc_tolerance_percent", "lc_expiry_date",
+	"lc_place_of_expiry", "lc_available_with", "lc_available_by",
+	"lc_confirmation", "lc_deferred_payment_details", "lc_latest_shipment_date",
+	"lc_place_of_taking_in_charge", "lc_place_of_final_destination",
+	"lc_incoterm", "lc_shipping_marks", "lc_partial_shipment",
+	"lc_transhipment", "lc_insurance_details", "lc_insurance_covered_by",
+	"lc_legalisation", "lc_presentation_days", "lc_issuing_bank_charges_by",
+	"lc_other_charges_by", "lc_project_code", "lc_doc_commercial_invoice",
+	"lc_doc_delivery_note", "lc_doc_bl_awb", "lc_doc_packing_list",
+	"lc_doc_insurance_policy", "lc_doc_coo", "lc_other_conditions",
+	"remarks", "telephone", "email",
+];
 frappe.provide("erpnext.accounts.dimensions");
 let is_updating_fields = false;
 
@@ -445,140 +469,46 @@ frappe.ui.form.on('Payment Request Form', {
      *   Requested / Cancellation L2 Pending / Cancelled / Rejected
      */
     apply_fc_field_unlock: function(frm) {
+        // #0638 (Jithin): Finance Controller can edit ANY field until the
+        // PRF is Released (replaces the 5-field list of 2026-06-15). On a
+        // submitted PRF the fields below are Finance-Controller-only (the
+        // server enforces the same in before_update_after_submit), so other
+        // users keep seeing them read-only.
         try {
             const ws = frm.doc.workflow_state || "";
-
-            // Set of pre-Released states where the unlock applies.
-            // Anything not in this set keeps the field locked.
-            const PRE_RELEASED_STATES = new Set([
-                "Draft",
-                "Pending Authorisation",
-                "Pending For Approval",
-                "Sent For Approval",
-                "Authorised",
-                "Pending L1 Approval",
-                "Approved Level 1",
-                "Pending L2 Approval",
-                "Approved Level 2",
-                // Sridhar 2026-06-16 (TSK-00342 subtask 1.6): On Hold
-                // should behave identically to Approved Level 2 — same
-                // 5 FC-editable fields, everything else locked
-                // (including supplier_balance which was leaking
-                // through Frappe's default allow_on_submit=1 path).
-                "On Hold",
-            ]);
-            if (!PRE_RELEASED_STATES.has(ws)) return;
+            const TERMINAL = ["Released", "Partially Processed", "Processed", "Cancelled", "Cancelled (Rejected)", "Rejected"];
+            if (TERMINAL.indexOf(ws) >= 0) return;  // apply_released_lock handles these
 
             const roles = (frappe.user_roles || []);
-            // System Manager always gets full edit — never lock down.
-            if (roles.indexOf("System Manager") >= 0) return;
+            const is_fc = roles.indexOf("Finance Controller") >= 0 || roles.indexOf("System Manager") >= 0;
+            const grid = frm.fields_dict.payment_references && frm.fields_dict.payment_references.grid;
 
-            // Authorised role list (cached on the form across refreshes).
-            const has_authorised_role = (allowed) => {
-                if (!allowed || !allowed.length) return false;
-                return allowed.some(r => roles.indexOf(r) >= 0);
-            };
-            if (!frm._issued_bank_edit_roles) {
-                frappe.call({
-                    method: "avientek.avientek.doctype.payment_request_form.payment_request_form.get_issued_bank_edit_roles",
-                    async: false,
-                    callback: (r) => {
-                        frm._issued_bank_edit_roles = (r && r.message) || [
-                            "Finance Controller", "System Manager",
-                        ];
-                    },
+            if (is_fc) {
+                FC_ONLY_FIELDS_AFTER_SUBMIT.concat(["payment_references"]).forEach(function (fn) {
+                    if (frm.fields_dict[fn]) frm.set_df_property(fn, "read_only", 0);
                 });
+                if (grid) { grid.cannot_add_rows = false; grid.cannot_delete_rows = false; grid.refresh && grid.refresh(); }
+                if (frm.doc.docstatus === 1 && !frm._fc_edit_banner_el) {
+                    let mount = null;
+                    try { mount = frm.dashboard && frm.dashboard.wrapper; } catch (e) {}
+                    if (mount && mount.length) {
+                        const el = document.createElement("div");
+                        el.className = "prf-fc-edit-banner";
+                        el.style.cssText = "margin:8px 0; padding:10px 14px; background:#fff3cd; border-left:4px solid #d39e00; border-radius:4px; font-size:12px;";
+                        el.innerHTML = __("As Finance Controller you can update any field on this PRF until it is Released. Every change is recorded in the Change Log.");
+                        $(mount).prepend(el);
+                        frm._fc_edit_banner_el = el;
+                    }
+                }
+                return;
             }
-            if (!has_authorised_role(frm._issued_bank_edit_roles)) return;
 
-            // If the user ALSO has a workflow-state owner role for this
-            // state, give them full edit (don't lock them down).
-            const owner_roles = {
-                "Draft": ["Sales User", "Purchase User", "Stock User"],
-                "Pending Authorisation": ["Accounts User", "Accounts Manager", "Dept Head", "Logistics Manager"],
-                "Pending For Approval": ["Sales User", "Purchase User", "Stock User"],
-                "Sent For Approval": ["Sales User", "Purchase User", "Stock User"],
-                "Authorised": ["Finance Manager", "Accounts Manager"],
-                "Pending L1 Approval": ["Finance Manager"],
-                "Approved Level 1": ["Finance Manager"],
-                "Pending L2 Approval": ["General Manager", "Director"],
-                "Approved Level 2": ["General Manager", "Director"],
-                // Sridhar 2026-06-16 (TSK-00342 subtask 1.6): keep
-                // GM/Director with full edit on On Hold (same as L2),
-                // but everyone else (incl FC) gets the EDITABLE list
-                // restriction.
-                "On Hold": ["General Manager", "Director"],
-            };
-            const has_other = (owner_roles[ws] || []).some(r => roles.indexOf(r) >= 0);
-            if (has_other) return;
-
-            // Venkatesh/Jithin 2026-06-11 ERP-TKT-38: also let Finance
-            // Controller correct `cheque_date` after L2 approval — Frappe
-            // honours this because allow_on_submit=1 is set on the field
-            // in the doctype JSON.
-            //
-            // Sridhar 2026-06-15 (PRF Enhancement doc §3): expand to
-            // include Party Bank Account ("Party Account Details" in
-            // the doc) + Party Address ("Address" in the doc). All
-            // amount/line-item/tax fields stay locked via doctype
-            // allow_on_submit=0 + the existing
-            // _PRF_LOCKED_FIELDS_AFTER_SUBMIT server-side guard. Audit
-            // trail is automatic via Frappe's track_changes on the
-            // PRF doctype.
-            const EDITABLE = [
-                "issued_bank", "payment_mode", "cheque_date",
-                "supplier_bank_account", "supplier_address",
-            ];
-
-            // Step 1: lock the whole form (parent-level fields). Walk
-            // df list and set read_only=1 on everything not in the
-            // editable allow-list.
-            const dfs = (frm.meta && frm.meta.fields) || [];
-            dfs.forEach(function (df) {
-                if (!df || !df.fieldname) return;
-                if (df.fieldtype === "Section Break" || df.fieldtype === "Column Break" || df.fieldtype === "Tab Break") return;
-                if (df.fieldtype === "Table" || df.fieldtype === "Table MultiSelect") {
-                    // Disable child grid editing — Frappe has no clean
-                    // read_only flip for a Table df; rely on grid.cannot_add_rows + edit lock via DocPerm.
-                    try {
-                        const grid = frm.fields_dict[df.fieldname] && frm.fields_dict[df.fieldname].grid;
-                        if (grid) {
-                            grid.cannot_add_rows = true;
-                            grid.cannot_delete_rows = true;
-                            if (typeof grid.refresh === "function") grid.refresh();
-                        }
-                    } catch (e) {}
-                    return;
-                }
-                if (EDITABLE.indexOf(df.fieldname) >= 0) {
-                    frm.set_df_property(df.fieldname, "read_only", 0);
-                } else {
-                    frm.set_df_property(df.fieldname, "read_only", 1);
-                }
+            if (frm.doc.docstatus !== 1) return;
+            // Not Finance Controller, submitted PRF: keep the FC-only fields locked.
+            FC_ONLY_FIELDS_AFTER_SUBMIT.forEach(function (fn) {
+                if (frm.fields_dict[fn]) frm.set_df_property(fn, "read_only", 1);
             });
-
-            // Step 2: explicit unlock for the 2 fields (in case some
-            // earlier handler locked them after meta load).
-            EDITABLE.forEach(function (fn) {
-                frm.set_df_property(fn, "read_only", 0);
-            });
-
-            // Step 3: small banner so FC knows what they may touch.
-            if (!frm._fc_edit_banner_el) {
-                let mount = null;
-                try { mount = frm.dashboard && frm.dashboard.wrapper; } catch (e) {}
-                if (!mount || !mount.length) {
-                    try { mount = frm.layout && frm.layout.wrapper; } catch (e) {}
-                }
-                if (mount && mount.length) {
-                    const el = document.createElement("div");
-                    el.className = "prf-fc-edit-banner";
-                    el.style.cssText = "margin:8px 0; padding:10px 14px; background:#fff3cd; border-left:4px solid #d39e00; border-radius:4px; font-size:12px;";
-                    el.innerHTML = __("You are authorised to update <b>Issued Bank</b>, <b>Payment Mode</b>, <b>Cheque Date</b>, <b>Party Bank Account</b>, and <b>Party Address</b> on this PRF until it is Released. All other fields are locked. Every edit is captured in the Change Log.");
-                    $(mount).prepend(el);
-                    frm._fc_edit_banner_el = el;
-                }
-            }
+            if (frm.fields_dict.payment_references) frm.set_df_property("payment_references", "read_only", 1);
         } catch (e) {
             console.warn("apply_fc_field_unlock:", e);
         }
@@ -601,7 +531,7 @@ frappe.ui.form.on('Payment Request Form', {
         // the start, THEN re-apply only when state is terminal.
         try {
             const ws = frm.doc.workflow_state || "";
-            const TERMINAL = ["Released", "Partially Processed", "Processed", "Cancelled", "Rejected"];
+            const TERMINAL = ["Released", "Partially Processed", "Processed", "Cancelled", "Cancelled (Rejected)", "Rejected"];
 
             const grid = frm.fields_dict.payment_references && frm.fields_dict.payment_references.grid;
             if (grid) {
@@ -618,6 +548,14 @@ frappe.ui.form.on('Payment Request Form', {
                 "supplier_address",
                 "supplier_bank_account", "additional_documents", "supplier_balance",
             ];
+            // #0638: every field is editable after submit now, so a Released /
+            // closed PRF locks ALL fields (System Manager excepted).
+            if (TERMINAL.indexOf(ws) >= 0 && (frappe.user_roles || []).indexOf("System Manager") < 0) {
+                (frm.meta.fields || []).forEach(function (df) {
+                    if (!df || !df.fieldname || ["Section Break", "Column Break", "Tab Break", "HTML", "Button"].indexOf(df.fieldtype) >= 0) return;
+                    frm.set_df_property(df.fieldname, "read_only", 1);
+                });
+            }
             TO_LOCK.forEach(function (fn) {
                 if (frm.fields_dict[fn]) {
                     frm.set_df_property(fn, "read_only", 0);

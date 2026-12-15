@@ -143,6 +143,7 @@
    "options": "AVFZC-.###\nAVLLC-.###\nAVKSA-.###\nAVWLL-.###\nAVLTD-.###\nAVETL-.###\nEAWFCIT-.###\nAVG-.###"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "payment_type",
    "fieldtype": "Select",
    "in_list_view": 1,
@@ -156,6 +157,7 @@
    "fieldtype": "Column Break"
   },
   {
+   "allow_on_submit": 1,
    "default": "Today",
    "fieldname": "posting_date",
    "fieldtype": "Date",
@@ -178,6 +180,7 @@
    "label": "Payment To"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "supplier",
    "fieldtype": "Link",
    "hidden": 1,
@@ -185,6 +188,7 @@
    "options": "Supplier"
   },
   {
+   "allow_on_submit": 1,
    "depends_on": "supplier",
    "fetch_from": "supplier.supplier_name",
    "fieldname": "supplier_name",
@@ -240,6 +244,7 @@
   },
   {
    "allow_bulk_edit": 1,
+   "allow_on_submit": 1,
    "fieldname": "payment_references",
    "fieldtype": "Table",
    "label": "Payment References",
@@ -265,11 +270,13 @@
    "label": "More Information"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "remarks",
    "fieldtype": "Small Text",
    "label": "Remarks"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "total_outstanding_amount",
    "fieldtype": "Currency",
    "in_preview": 1,
@@ -278,11 +285,13 @@
    "read_only": 1
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "voucher_date",
    "fieldtype": "Date",
    "label": "Voucher Date"
   },
   {
+   "allow_on_submit": 1,
    "fetch_from": "company.cost_center",
    "fieldname": "cost_center",
    "fieldtype": "Link",
@@ -329,6 +338,7 @@
    "allow_on_submit": 1
   },
   {
+   "allow_on_submit": 1,
    "depends_on": "eval:doc.payment_mode==\"Cheque\" || doc.payment_mode==\"PDC\"\r\n",
    "fieldname": "cheque_no",
    "fieldtype": "Data",
@@ -342,6 +352,7 @@
    "label": "Currency"
   },
   {
+   "allow_on_submit": 1,
    "fetch_from": "company.default_currency",
    "fieldname": "currency",
    "fieldtype": "Link",
@@ -353,6 +364,7 @@
    "fieldtype": "Column Break"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "conversion_rate",
    "fieldtype": "Float",
    "label": "Exchange Rate\t"
@@ -387,12 +399,14 @@
    "label": "Address & Contact"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "supplier_address",
    "fieldtype": "Link",
    "label": "Party Address",
    "options": "Address"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "address_display",
    "fieldtype": "Small Text",
    "label": "Address"
@@ -402,12 +416,14 @@
    "fieldtype": "Column Break"
   },
   {
+   "allow_on_submit": 1,
    "fetch_from": "supplier_address.phone",
    "fieldname": "telephone",
    "fieldtype": "Data",
    "label": "Telephone"
   },
   {
+   "allow_on_submit": 1,
    "fetch_from": "supplier_address.email_id",
    "fieldname": "email",
    "fieldtype": "Data",
@@ -419,23 +435,27 @@
    "label": "Party Bank Details"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "account_number",
    "fieldtype": "Data",
    "label": "Account No"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "iban",
    "fieldtype": "Data",
    "label": "IBAN",
    "read_only": 0
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "bank",
    "fieldtype": "Link",
    "label": "Bank",
    "options": "Bank"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "swift_code",
    "fieldtype": "Data",
    "label": "SWIFT Code"
@@ -449,6 +469,7 @@
    "read_only": 1
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "total_payment_amount",
    "fieldtype": "Currency",
    "in_preview": 1,
@@ -456,18 +477,21 @@
    "read_only": 1
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "party_type",
    "fieldtype": "Link",
    "label": "Party Type",
    "options": "DocType"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "party",
    "fieldtype": "Dynamic Link",
    "label": "Party",
    "options": "party_type"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "party_name",
    "fieldtype": "Data",
    "in_preview": 1,
@@ -475,6 +499,7 @@
    "read_only": 1
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "department",
    "fieldtype": "Link",
    "in_list_view": 1,
@@ -503,6 +528,7 @@
    "options": "Bank Account"
   },
   {
+   "allow_on_submit": 1,
    "depends_on": "eval:doc.payment_type==\"Internal Transfer\"\r\n",
    "fieldname": "receiving_bank",
    "fieldtype": "Link",
@@ -510,6 +536,7 @@
    "options": "Bank Account"
   },
   {
+   "allow_on_submit": 1,
    "fetch_from": "receiving_bank.account",
    "fieldname": "receiving_account",
    "fieldtype": "Link",
@@ -518,6 +545,7 @@
    "read_only": 1
   },
   {
+   "allow_on_submit": 1,
    "fetch_from": "receiving_bank.bank_account_no",
    "fieldname": "receving_account_no",
    "fieldtype": "Data",
@@ -533,6 +561,7 @@
    "allow_on_submit": 1
   },
   {
+   "allow_on_submit": 1,
    "depends_on": "eval:doc.payment_type==\"Internal Transfer\" && doc.issued_currency",
    "fieldname": "issued_amount",
    "fieldtype": "Currency",
@@ -540,6 +569,7 @@
    "options": "issued_currency"
   },
   {
+   "allow_on_submit": 1,
    "depends_on": "eval:doc.payment_type==\"Internal Transfer\" && doc.issued_currency && doc.receiving_currency && doc.issued_currency != doc.receiving_currency",
    "description": "Rate: 1 Issued Currency = X Receiving Currency (auto-fetched, read-only)",
    "fieldname": "transfer_exchange_rate",
@@ -549,6 +579,7 @@
    "read_only": 1
   },
   {
+   "allow_on_submit": 1,
    "depends_on": "eval:doc.payment_type==\"Internal Transfer\"&& doc.receiving_account\r\n",
    "fieldname": "receiving_currency",
    "fieldtype": "Link",
@@ -556,6 +587,7 @@
    "options": "Currency"
   },
   {
+   "allow_on_submit": 1,
    "depends_on": "eval:doc.payment_type==\"Internal Transfer\" && doc.receiving_currency",
    "fieldname": "receiving_amount",
    "fieldtype": "Currency",
@@ -574,6 +606,7 @@
    "label": "TR/LC Details"
   },
   {
+   "allow_on_submit": 1,
    "depends_on": "eval:doc.is_tr_lc_payment && !doc.is_lc_payment",
    "fieldname": "tr_type",
    "fieldtype": "Select",
@@ -581,12 +614,14 @@
    "options": "\nADV\nSight\nDirect"
   },
   {
+   "allow_on_submit": 1,
    "depends_on": "eval:doc.is_tr_lc_payment",
    "fieldname": "port_of_loading",
    "fieldtype": "Data",
    "label": "Port of Loading / Airport of Departure"
   },
   {
+   "allow_on_submit": 1,
    "depends_on": "eval:doc.is_tr_lc_payment",
    "fieldname": "port_of_discharge",
    "fieldtype": "Data",
@@ -597,6 +632,7 @@
    "fieldtype": "Column Break"
   },
   {
+   "allow_on_submit": 1,
    "depends_on": "eval:doc.is_tr_lc_payment",
    "fieldname": "coo_of_goods",
    "fieldtype": "Link",
@@ -604,6 +640,7 @@
    "options": "Country"
   },
   {
+   "allow_on_submit": 1,
    "depends_on": "eval:doc.is_tr_lc_payment",
    "fieldname": "mode_of_shipment",
    "fieldtype": "Select",
@@ -611,6 +648,7 @@
    "options": "\nAir\nSea\nAir/Sea"
   },
   {
+   "allow_on_submit": 1,
    "depends_on": "eval:doc.is_tr_lc_payment",
    "fieldname": "goods_description",
    "fieldtype": "Small Text",
@@ -623,6 +661,7 @@
    "label": "Documents"
   },
   {
+   "allow_on_submit": 1,
    "default": "0",
    "depends_on": "eval:doc.is_tr_lc_payment && !doc.is_lc_payment",
    "fieldname": "has_proforma_invoice",
@@ -630,6 +669,7 @@
    "label": "Proforma Invoice"
   },
   {
+   "allow_on_submit": 1,
    "default": "0",
    "depends_on": "eval:doc.is_tr_lc_payment && !doc.is_lc_payment",
    "fieldname": "has_purchase_order",
@@ -641,6 +681,7 @@
    "fieldtype": "Column Break"
   },
   {
+   "allow_on_submit": 1,
    "default": "0",
    "depends_on": "eval:doc.is_tr_lc_payment && !doc.is_lc_payment",
    "fieldname": "has_commercial_invoice",
@@ -648,6 +689,7 @@
    "label": "Commercial Invoice / Sales Invoice"
   },
   {
+   "allow_on_submit": 1,
    "default": "0",
    "depends_on": "eval:doc.is_tr_lc_payment && !doc.is_lc_payment",
    "description": "Not required for Local TR",
@@ -656,6 +698,7 @@
    "label": "BL / AWB"
   },
   {
+   "allow_on_submit": 1,
    "default": "0",
    "depends_on": "eval:doc.is_tr_lc_payment && !doc.is_lc_payment",
    "description": "For Local TR",
@@ -664,6 +707,7 @@
    "label": "Delivery Note"
   },
   {
+   "allow_on_submit": 1,
    "default": "0",
    "depends_on": "eval:doc.is_tr_lc_payment && !doc.is_lc_payment",
    "description": "Not required for Local TR",
@@ -688,30 +732,35 @@
    "description": "Fill these before sending the PRF for authorisation. They print on the LC application page."
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "lc_tolerance_percent",
    "fieldtype": "Percent",
    "label": "Tolerance (+/- %)",
    "depends_on": "eval:doc.is_lc_payment"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "lc_expiry_date",
    "fieldtype": "Date",
    "label": "LC Expiry Date",
    "depends_on": "eval:doc.is_lc_payment"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "lc_place_of_expiry",
    "fieldtype": "Data",
    "label": "Place of Expiry",
    "depends_on": "eval:doc.is_lc_payment"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "lc_available_with",
    "fieldtype": "Data",
    "label": "Credit Available With (Bank)",
    "depends_on": "eval:doc.is_lc_payment"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "lc_available_by",
    "fieldtype": "Select",
    "label": "Credit Available By",
@@ -719,6 +768,7 @@
    "options": "\nPayment\nAcceptance\nNegotiation\nDeferred Payment\nMixed Payment"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "lc_confirmation",
    "fieldtype": "Select",
    "label": "Confirmation",
@@ -726,6 +776,7 @@
    "options": "\nWithout\nConfirm\nMay Add"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "lc_deferred_payment_details",
    "fieldtype": "Small Text",
    "label": "Deferred Payment Details",
@@ -736,24 +787,28 @@
    "fieldtype": "Column Break"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "lc_latest_shipment_date",
    "fieldtype": "Date",
    "label": "Latest Date of Shipment",
    "depends_on": "eval:doc.is_lc_payment"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "lc_place_of_taking_in_charge",
    "fieldtype": "Data",
    "label": "Place of Taking in Charge / Dispatch From",
    "depends_on": "eval:doc.is_lc_payment"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "lc_place_of_final_destination",
    "fieldtype": "Data",
    "label": "Place of Final Destination",
    "depends_on": "eval:doc.is_lc_payment"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "lc_incoterm",
    "fieldtype": "Link",
    "label": "Incoterms",
@@ -761,12 +816,14 @@
    "options": "Incoterm"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "lc_shipping_marks",
    "fieldtype": "Data",
    "label": "Shipping Marks",
    "depends_on": "eval:doc.is_lc_payment"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "lc_partial_shipment",
    "fieldtype": "Select",
    "label": "Partial Shipment",
@@ -775,6 +832,7 @@
    "default": "Allowed"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "lc_transhipment",
    "fieldtype": "Select",
    "label": "Transhipment",
@@ -787,12 +845,14 @@
    "fieldtype": "Column Break"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "lc_insurance_details",
    "fieldtype": "Data",
    "label": "Insurance Company & Marine Policy",
    "depends_on": "eval:doc.is_lc_payment"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "lc_insurance_covered_by",
    "fieldtype": "Select",
    "label": "Insurance Covered By",
@@ -800,12 +860,14 @@
    "options": "\nApplicant\nBeneficiary"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "lc_legalisation",
    "fieldtype": "Data",
    "label": "Legalisation",
    "depends_on": "eval:doc.is_lc_payment"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "lc_presentation_days",
    "fieldtype": "Int",
    "label": "Documents to be Presented Within (Days)",
@@ -813,6 +875,7 @@
    "default": "7"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "lc_issuing_bank_charges_by",
    "fieldtype": "Select",
    "label": "Issuing Bank Charges For",
@@ -821,6 +884,7 @@
    "default": "Applicant"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "lc_other_charges_by",
    "fieldtype": "Select",
    "label": "Other Charges For",
@@ -829,6 +893,7 @@
    "default": "Beneficiary"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "lc_project_code",
    "fieldtype": "Data",
    "label": "Project Code",
@@ -841,6 +906,7 @@
    "depends_on": "eval:doc.is_lc_payment"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "lc_doc_commercial_invoice",
    "fieldtype": "Data",
    "label": "Commercial Invoice",
@@ -848,12 +914,14 @@
    "default": "1/3"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "lc_doc_delivery_note",
    "fieldtype": "Data",
    "label": "Delivery Note",
    "depends_on": "eval:doc.is_lc_payment"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "lc_doc_bl_awb",
    "fieldtype": "Data",
    "label": "BL / AWB / TCN",
@@ -865,6 +933,7 @@
    "fieldtype": "Column Break"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "lc_doc_packing_list",
    "fieldtype": "Data",
    "label": "Packing List",
@@ -872,12 +941,14 @@
    "default": "1/3"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "lc_doc_insurance_policy",
    "fieldtype": "Data",
    "label": "Insurance Policy",
    "depends_on": "eval:doc.is_lc_payment"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "lc_doc_coo",
    "fieldtype": "Data",
    "label": "Certificate of Origin",
@@ -889,6 +960,7 @@
    "fieldtype": "Column Break"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "lc_other_conditions",
    "fieldtype": "Small Text",
    "label": "Other Conditions",
@@ -904,6 +976,7 @@
    "read_only": 1
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "payment_category",
    "fieldtype": "Link",
    "label": "Payment Category",
@@ -930,7 +1003,7 @@
    "link_fieldname": "custom_payment_request_form"
   }
  ],
- "modified": "2026-12-05 09:28:30.906181",
+ "modified": "2026-12-15 17:51:10.817768",
  "modified_by": "support@quarkcs.com",
  "module": "Avientek",
  "name": "Payment Request Form",

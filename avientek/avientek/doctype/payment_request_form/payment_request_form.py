@@ -65,6 +65,36 @@ _PRF_TERMINAL_FROZEN_STATES = {
 }
 
 
+# #0638 (Jithin): Finance Controller may edit ANY PRF field until Released.
+# These fields were not editable after submit before #0638 (allow_on_submit
+# 0); they are now, but only Finance Controller / System Manager may change
+# them on a submitted PRF, and nobody once it is Released / closed.
+_PRF_FC_ONLY_FIELDS_AFTER_SUBMIT = (
+	"payment_type", "payment_category", "posting_date", "voucher_date",
+	"cost_center", "department", "party_type", "party", "is_internal_party",
+	"supplier", "supplier_name", "issued_amount", "transfer_exchange_rate",
+	"custom_advance_amount", "custom_advance_reference", "cheque_no",
+	"receiving_amount", "currency", "conversion_rate", "tr_type",
+	"port_of_loading", "port_of_discharge", "coo_of_goods", "mode_of_shipment",
+	"goods_description", "has_proforma_invoice", "has_purchase_order",
+	"has_commercial_invoice", "has_bl_awb", "has_delivery_note",
+	"has_bill_of_entry", "lc_tolerance_percent", "lc_expiry_date",
+	"lc_place_of_expiry", "lc_available_with", "lc_available_by",
+	"lc_confirmation", "lc_deferred_payment_details", "lc_latest_shipment_date",
+	"lc_place_of_taking_in_charge", "lc_place_of_final_destination",
+	"lc_incoterm", "lc_shipping_marks", "lc_partial_shipment",
+	"lc_transhipment", "lc_insurance_details", "lc_insurance_covered_by",
+	"lc_legalisation", "lc_presentation_days", "lc_issuing_bank_charges_by",
+	"lc_other_charges_by", "lc_project_code", "lc_doc_commercial_invoice",
+	"lc_doc_delivery_note", "lc_doc_bl_awb", "lc_doc_packing_list",
+	"lc_doc_insurance_policy", "lc_doc_coo", "lc_other_conditions",
+	"remarks", "telephone", "email", "total_outstanding_amount",
+	"total_payment_amount",
+)
+_PRF_FC_EDIT_ROLES = {"Finance Controller", "System Manager"}
+_PRF_REFERENCE_COMPARE_SKIP = {"modified", "modified_by", "creation", "owner", "docstatus", "parent", "parentfield", "parenttype"}
+
+
 # #0621: LC application fields that must be filled before authorisation.
 _LC_REQUIRED_FIELDS = (
 	"lc_expiry_date", "lc_place_of_expiry", "lc_available_with",
@@ -102,6 +132,41 @@ class PaymentRequestForm(Document):
 		party_letter = _party_master_bank_letter_url(self)
 		if party_letter or current == issued:
 			self.bank_letter = party_letter or ""
+
+	def before_update_after_submit(self):
+		"""#0638: Frappe skips validate on a submitted-document save, so the
+		Finance-Controller-only rule for the fields opened by #0638 lives here."""
+		self._guard_fc_only_edits_after_submit()
+		self._set_is_internal_party()
+
+	def _guard_fc_only_edits_after_submit(self):
+		before = self.get_doc_before_save()
+		if not before or getattr(before, "docstatus", 0) != 1:
+			return
+		changed = [
+			fn for fn in _PRF_FC_ONLY_FIELDS_AFTER_SUBMIT
+			if (before.get(fn) or "") != (self.get(fn) or "")
+		]
+		if _prf_reference_rows(before) != _prf_reference_rows(self):
+			changed.append("payment_references")
+		if not changed:
+			return
+		labels = ", ".join(_(self.meta.get_label(fn)) for fn in changed)
+		roles = set(frappe.get_roles(frappe.session.user))
+		if (before.workflow_state or "").strip() in _PRF_TERMINAL_FROZEN_STATES:
+			if "System Manager" in roles:
+				return
+			frappe.throw(
+				_("Payment Request Form {0} is {1}. {2} cannot be changed. Use Amend if a correction is required.").format(
+					self.name, before.workflow_state, labels
+				),
+				title=_("Not Allowed"),
+			)
+		if not (roles & _PRF_FC_EDIT_ROLES):
+			frappe.throw(
+				_("Only Finance Controller can change {0} after the PRF is approved.").format(labels),
+				title=_("Not Allowed"),
+			)
 
 	def _validate_payment_category(self):
 		"""#0624: Payment Category is mandatory while the PRF is being
@@ -2981,6 +3046,18 @@ def _bank_letter_preview_images(file_url, max_pages=3):
         return get_attachment_as_images(file_url, max_pages=max_pages) or []
     except Exception:
         return []
+
+
+def _prf_reference_rows(doc):
+	"""#0638: comparable snapshot of the Payment References table."""
+	rows = []
+	for r in doc.get("payment_references") or []:
+		d = r.as_dict() if hasattr(r, "as_dict") else dict(r)
+		rows.append(tuple(sorted(
+			(k, str(v) if v is not None else "") for k, v in d.items()
+			if k not in _PRF_REFERENCE_COMPARE_SKIP and not k.startswith("__")
+		)))
+	return rows
 
 
 def _read_local_pdf(file_url):
