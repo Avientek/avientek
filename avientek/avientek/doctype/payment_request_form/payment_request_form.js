@@ -2366,10 +2366,12 @@ frappe.ui.form.on('Payment Request Form', {
         frappe.db.get_value(
             "Bank Account",
             frm.doc.supplier_bank_account,
-            ["bank_account_no", "iban", "bank", "branch_code"]
+            ["bank_account_no", "iban", "bank", "branch_code", "bank_letter"]
         ).then(function (r) {
             const ba = (r && r.message) || {};
             apply("account_number", ba.bank_account_no || "");
+            // #0637: the party's bank letter comes with its Bank Account.
+            if (ba.bank_letter) apply("bank_letter", ba.bank_letter);
             apply("iban", ba.iban || "");
             apply("bank", ba.bank || "");
 
@@ -2527,25 +2529,9 @@ frappe.ui.form.on('Payment Request Form', {
                 });
             });
 
-            // Sammish 2026-05-16 (Jithin #10): bank letter is now sourced
-            // from the Bank Account doctype's new `bank_letter` Custom
-            // Field. When the user picks issued_bank, auto-fetch the
-            // bank letter and copy it onto PRF.bank_letter. The user can
-            // still override per-PRF by uploading a different file —
-            // we only overwrite if bank_letter is currently blank OR
-            // matches the previously fetched Bank Account letter.
-            frappe.db.get_value('Bank Account', frm.doc.issued_bank, 'bank_letter').then(rr => {
-                const ba_letter = (rr && rr.message && rr.message.bank_letter) || '';
-                if (!ba_letter) return;
-                const current = frm.doc.bank_letter || '';
-                // Don't clobber a user-supplied override.
-                if (current && current !== ba_letter && current !== frm.__last_bank_letter_fetch) return;
-                if (current !== ba_letter) {
-                    frm.doc.bank_letter = ba_letter;
-                    try { frm.refresh_field("bank_letter"); } catch (e) {}
-                }
-                frm.__last_bank_letter_fetch = ba_letter;
-            });
+            // #0637: the issuing bank's letter is no longer copied into
+            // PRF.bank_letter (Party Bank Details). The print and Combined
+            // PDF read it straight from the Issued Bank account.
         }
     },
     receiving_bank : function(frm) {

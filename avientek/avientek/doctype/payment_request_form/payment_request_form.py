@@ -84,6 +84,24 @@ class PaymentRequestForm(Document):
 		self._validate_payment_category()
 		self._set_tr_lc_flags()
 		self._validate_lc_application()
+		self._set_party_bank_letter()
+
+	def _set_party_bank_letter(self):
+		"""#0637: the "Bank Letter" on the Party Bank Details tab is the
+		PARTY's letter. The company's issuing-bank letter used to be copied
+		into it when Issued Bank was picked; that letter is now read straight
+		from the Issued Bank account for the print / Combined PDF instead.
+		Refill from the party's masters when blank, when it holds the issuing
+		bank's letter, or when the party bank account changed."""
+		if self.get("payment_type") == "Internal Transfer":
+			return
+		current = (self.get("bank_letter") or "").strip()
+		issued = _issued_bank_letter_url(self)
+		if current and current != issued and not self.has_value_changed("supplier_bank_account"):
+			return
+		party_letter = _party_master_bank_letter_url(self)
+		if party_letter or current == issued:
+			self.bank_letter = party_letter or ""
 
 	def _validate_payment_category(self):
 		"""#0624: Payment Category is mandatory while the PRF is being
@@ -2875,6 +2893,96 @@ def make_payment_order(source_name, target_doc=None):
     return target_doc
 
 
+def _issued_bank_letter_url(doc):
+    """#0637: bank letter of the company's own issuing bank account."""
+    if not doc.get("issued_bank"):
+        return ""
+    return (frappe.db.get_value("Bank Account", doc.issued_bank, "bank_letter") or "").strip()
+
+
+def _party_master_bank_letter_url(doc):
+    """#0637: the party's bank letter from the masters: the chosen party
+    Bank Account, then the party's default / any Bank Account, then the
+    legacy Supplier.avientek_bank_letter."""
+    if doc.get("payment_type") == "Internal Transfer" or not (doc.get("party") and doc.get("party_type")):
+        return ""
+    url = ""
+    if doc.get("supplier_bank_account"):
+        url = frappe.db.get_value("Bank Account", doc.supplier_bank_account, "bank_letter") or ""
+    if not url:
+        url = frappe.db.get_value(
+            "Bank Account", {"party_type": doc.party_type, "party": doc.party, "is_default": 1}, "bank_letter"
+        ) or ""
+    if not url:
+        url = frappe.db.get_value(
+            "Bank Account", {"party_type": doc.party_type, "party": doc.party}, "bank_letter"
+        ) or ""
+    if not url and doc.party_type == "Supplier" and frappe.get_meta("Supplier").has_field("avientek_bank_letter"):
+        url = frappe.db.get_value("Supplier", doc.party, "avientek_bank_letter") or ""
+    return url.strip()
+
+
+def _party_bank_letter_url(doc):
+    """#0637: party letter for print / Combined PDF — the PRF field first,
+    unless it still holds the issuing bank's letter (old PRFs)."""
+    current = (doc.get("bank_letter") or "").strip()
+    if current and current != _issued_bank_letter_url(doc):
+        return current
+    return _party_master_bank_letter_url(doc)
+
+
+_IMAGE_LETTER_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".webp")
+
+
+def _read_local_pdf_or_image(file_url):
+    """#0637: like _read_local_pdf, but an image bank letter (png/jpg…) is
+    converted to a one-page PDF so it is not silently left out."""
+    if not file_url:
+        return None
+    if file_url.lower().endswith(".pdf"):
+        return _read_local_pdf(file_url)
+    if not file_url.lower().endswith(_IMAGE_LETTER_EXTS):
+        return None
+    try:
+        from frappe.utils.file_manager import get_file_path
+        from PIL import Image
+        path = get_file_path(file_url)
+        if not path or not os.path.exists(path):
+            return None
+        with Image.open(path) as img:
+            if img.mode != "RGB":
+                img = img.convert("RGB")
+            out = io.BytesIO()
+            img.save(out, format="PDF", resolution=150)
+            return out.getvalue()
+    except Exception as e:
+        frappe.log_error("PRF bank letter image to PDF failed", f"{file_url}: {e}")
+        return None
+
+
+def _bank_letter_preview_images(file_url, max_pages=3):
+    """#0637: inline previews for a bank letter on the voucher print — PDF
+    pages via get_attachment_as_images, image letters (png/jpg…) as-is."""
+    if not file_url:
+        return []
+    if file_url.lower().endswith(_IMAGE_LETTER_EXTS):
+        try:
+            from frappe.utils.file_manager import get_file_path
+            path = get_file_path(file_url)
+            if not path or not os.path.exists(path):
+                return []
+            ext = file_url.rsplit(".", 1)[-1].lower()
+            mime = "image/jpeg" if ext in ("jpg", "jpeg") else f"image/{ext}"
+            with open(path, "rb") as fh:
+                return [f"data:{mime};base64,{base64.b64encode(fh.read()).decode()}"]
+        except Exception:
+            return []
+    try:
+        return get_attachment_as_images(file_url, max_pages=max_pages) or []
+    except Exception:
+        return []
+
+
 def _read_local_pdf(file_url):
     """Read a Frappe-managed file straight from disk — avoids the
     HTTP+session round-trip that the original sync downloader used.
@@ -2983,28 +3091,13 @@ def _build_combined_pdf_bytes(docname, progress_cb=None):
     # Compute the actual URL here (cheap one-query lookup mirroring the
     # supplier_bank cascade in get_payment_voucher_context) so the
     # progress-bar denominator and the assembler step both agree.
-    _supplier_bank_letter_url = ""
-    if (
-        doc.payment_type != "Internal Transfer"
-        and doc.party and doc.party_type
-    ):
-        if doc.get("supplier_bank_account"):
-            _supplier_bank_letter_url = frappe.db.get_value(
-                "Bank Account", doc.supplier_bank_account, "bank_letter"
-            ) or ""
-        if not _supplier_bank_letter_url:
-            _supplier_bank_letter_url = frappe.db.get_value(
-                "Bank Account",
-                {"party_type": doc.party_type, "party": doc.party, "is_default": 1},
-                "bank_letter",
-            ) or ""
-        if not _supplier_bank_letter_url:
-            _supplier_bank_letter_url = frappe.db.get_value(
-                "Bank Account",
-                {"party_type": doc.party_type, "party": doc.party},
-                "bank_letter",
-            ) or ""
-    bank_letter_count = (1 if doc.bank_letter else 0) + (1 if _supplier_bank_letter_url else 0)
+    # #0637: issued letter = company's issuing Bank Account; party letter =
+    # PRF Bank Letter (Party Bank Details) or the party's masters.
+    _issued_letter_url = _issued_bank_letter_url(doc)
+    _supplier_bank_letter_url = _party_bank_letter_url(doc)
+    if _supplier_bank_letter_url == _issued_letter_url:
+        _supplier_bank_letter_url = ""
+    bank_letter_count = (1 if _issued_letter_url else 0) + (1 if _supplier_bank_letter_url else 0)
 
     # Sammish 2026-05-15: PRF sidebar attachments (Files uploaded
     # directly on the form, e.g. supplier bank letter) get bundled at
@@ -3041,6 +3134,7 @@ def _build_combined_pdf_bytes(docname, progress_cb=None):
     # Additional documents are similarly de-duped: skip any sidebar
     # file whose file_url matches an Additional Documents row.
     _bank_letter_url = (doc.bank_letter or "").strip()
+    _letter_urls = {u for u in (_bank_letter_url, _issued_letter_url, _supplier_bank_letter_url) if u}
     _addl_doc_urls = {
         (a.attachment or "").strip()
         for a in (doc.additional_documents or [])
@@ -3058,7 +3152,7 @@ def _build_combined_pdf_bytes(docname, progress_cb=None):
         furl = (f.file_url or "").strip()
         if not furl.lower().endswith(".pdf"):
             continue
-        if furl == _bank_letter_url:
+        if furl in _letter_urls:
             continue
         if furl in _addl_doc_urls:
             continue
@@ -3414,14 +3508,14 @@ def _build_combined_pdf_bytes(docname, progress_cb=None):
     # tell them apart end-to-end. The supplier URL was resolved earlier
     # (when bank_letter_count was computed) so the assembler reuses it
     # without a second DB lookup.
-    if doc.bank_letter:
-        pdf_bytes = _read_local_pdf(doc.bank_letter)
+    if _issued_letter_url:
+        pdf_bytes = _read_local_pdf_or_image(_issued_letter_url)
         if pdf_bytes:
             merger.append(io.BytesIO(pdf_bytes))
             appended += 1
         _step(_("Issued bank letter"))
     if _supplier_bank_letter_url:
-        pdf_bytes = _read_local_pdf(_supplier_bank_letter_url)
+        pdf_bytes = _read_local_pdf_or_image(_supplier_bank_letter_url)
         if pdf_bytes:
             merger.append(io.BytesIO(pdf_bytes))
             appended += 1
@@ -5002,6 +5096,7 @@ def get_payment_voucher_context(docname):
         # their own sections in the print, so picking them up again here
         # would print them twice.
         _print_bank_letter_url = (doc.bank_letter or "").strip()
+        _print_letter_urls = {u for u in (_print_bank_letter_url, _issued_bank_letter_url(doc), _party_bank_letter_url(doc)) if u}
         _print_addl_urls = {
             (a.attachment or "").strip()
             for a in (doc.additional_documents or [])
@@ -5024,7 +5119,7 @@ def get_payment_voucher_context(docname):
             fname_lc = fname.lower()
             if _is_combined_pdf_file(fname, docname, _combined_name):
                 continue
-            if furl and furl == _print_bank_letter_url:
+            if furl and furl in _print_letter_urls:
                 continue
             if furl and furl in _print_addl_urls:
                 continue
@@ -5167,23 +5262,14 @@ def get_payment_voucher_context(docname):
     # the costing_sheet_attachment block above so the helper is in
     # scope and behaves identically (PDF→image conversion, max 3 pages,
     # graceful no-op on missing files).
-    issued_bank_letter_images = []
-    if doc.bank_letter:
-        try:
-            issued_bank_letter_images = (
-                get_attachment_as_images(doc.bank_letter, max_pages=3) or []
-            )
-        except Exception:
-            issued_bank_letter_images = []
-    supplier_bank_letter_images = []
-    supplier_bank_letter_url = (supplier_bank or {}).get("bank_letter") or ""
-    if supplier_bank_letter_url:
-        try:
-            supplier_bank_letter_images = (
-                get_attachment_as_images(supplier_bank_letter_url, max_pages=3) or []
-            )
-        except Exception:
-            supplier_bank_letter_images = []
+    # #0637: issued letter from the issuing Bank Account; supplier letter =
+    # PRF Bank Letter (party) or the party's Bank Account letter.
+    issued_bank_letter_url = _issued_bank_letter_url(doc)
+    issued_bank_letter_images = _bank_letter_preview_images(issued_bank_letter_url)
+    supplier_bank_letter_url = _party_bank_letter_url(doc) or (supplier_bank or {}).get("bank_letter") or ""
+    if supplier_bank_letter_url == issued_bank_letter_url:
+        supplier_bank_letter_url = ""
+    supplier_bank_letter_images = _bank_letter_preview_images(supplier_bank_letter_url)
 
     return {
         "company_currency": company_currency,
@@ -5196,7 +5282,7 @@ def get_payment_voucher_context(docname):
         "prepared_by_name": prepared_by_name,
         # Bank letter inline previews (Sammish 2026-05-21)
         "issued_bank_letter_images": issued_bank_letter_images,
-        "issued_bank_letter_url": doc.bank_letter or "",
+        "issued_bank_letter_url": issued_bank_letter_url,
         "supplier_bank_letter_images": supplier_bank_letter_images,
         "supplier_bank_letter_url": supplier_bank_letter_url,
         "issued_bank_currency": doc.issued_currency or company_currency,
