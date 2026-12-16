@@ -60,6 +60,7 @@ def _current_sbe_net(item_code, warehouse, batch_no):
           AND sbb.warehouse = %s
           AND sbb.item_code = %s
           AND sbb.docstatus = 1
+          AND sbb.is_cancelled = 0
         """,
         (batch_no, warehouse, item_code),
     )[0][0] or 0
@@ -137,7 +138,8 @@ def execute():
             """SELECT COALESCE(SUM(sbe.qty), 0)
                FROM `tabSerial and Batch Entry` sbe
                JOIN `tabSerial and Batch Bundle` sbb ON sbe.parent = sbb.name
-               WHERE sbe.batch_no = %s AND sbb.docstatus = 1""",
+               WHERE sbe.batch_no = %s AND sbb.docstatus = 1
+                 AND sbb.is_cancelled = 0""",
             (batch,),
         )[0][0] or 0
         frappe.db.set_value("Batch", batch, "batch_qty", float(ledger),
