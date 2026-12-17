@@ -62,6 +62,13 @@ COMPANY_DEFAULTS = [
 		"tax_category": None,
 	},
 	{
+		# #0640: new group company (Dubai free zone, set up like Avientek FZCO).
+		"company": "AV SOUQ ELECTRONICS TRADING FZCO",
+		"income_account": "3-01-01-02 - SALES (VAT) - AVSQ",
+		"tax_template": "UAE VAT 5% - AVSQ",
+		"tax_category": "FREE ZONE",
+	},
+	{
 		"company": "Avientek Group",
 		"income_account": "3-01-01-02 - SALES (VAT) - AG",
 		"tax_template": "UAE VAT 5% - AG",
@@ -88,6 +95,14 @@ def auto_populate_defaults(doc, method=None):
 	tax_rows_by_template = {t.item_tax_template: t for t in doc.get("taxes", []) if t.item_tax_template}
 
 	for entry in COMPANY_DEFAULTS:
+		# #0640: skip a company (or its tax template) that is not on this
+		# site yet, e.g. code deployed before the migrate creates it.
+		if not frappe.db.exists("Company", entry["company"]):
+			continue
+		if entry.get("tax_template") and not frappe.db.exists("Item Tax Template", entry["tax_template"]):
+			entry = dict(entry, tax_template=None)
+		if entry.get("income_account") and not frappe.db.exists("Account", entry["income_account"]):
+			entry = dict(entry, income_account=None)
 		# Add Item Default row if company is missing
 		if entry["company"] not in existing_companies:
 			row = {"company": entry["company"]}
