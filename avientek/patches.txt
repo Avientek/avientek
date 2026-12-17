@@ -694,3 +694,5 @@ avientek.patches.prf_l1_reject_remove_accounts_manager_0635
 avientek.patches.prf_bank_letter_party_not_issued_0637
 # #0640: new company AV SOUQ ELECTRONICS TRADING FZCO (AVSQ).
 avientek.patches.create_company_av_souq_0640
+# #0640 follow-up: AVSQ default accounts as on FZCO + company address.
+avientek.patches.av_souq_defaults_and_address_0640
