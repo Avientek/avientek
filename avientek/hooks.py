@@ -85,6 +85,7 @@ fixtures = [
 					"Purchase Order Item-swap_so",
 					"Purchase Order Item-set_so_eta",
 					"Purchase Order-avientek_eta",
+					"Purchase Order-custom_shipping_mode",
 					"Purchase Order-avientek_display_currency",
 					"Purchase Order-avientek_total",
 					"Purchase Order-avientek_grand_total",
