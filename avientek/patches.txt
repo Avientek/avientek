@@ -698,3 +698,5 @@ avientek.patches.create_company_av_souq_0640
 avientek.patches.av_souq_defaults_and_address_0640
 # #0641: item table filter row shown on every document (threshold 1).
 avientek.patches.item_table_filter_row_always_0641
+# #0646 backfill: blank final customer SO ETAs on open orders (never overwrites).
+avientek.patches.backfill_final_so_eta_0646
