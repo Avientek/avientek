@@ -518,6 +518,12 @@ override_doctype_class = {
 # Hook on document methods and events
 
 doc_events = {
+    # #0642: accounts lock (Accounts Frozen Upto) also applies to accounting
+    # edits made after submit; ERPNext only checks it in the background
+    # repost job, which fails silently. See avientek/events/accounts_lock.py.
+    "Repost Accounting Ledger": {
+        "validate": "avientek.events.accounts_lock.validate_repost_against_accounts_lock",
+    },
     "Customer": {
         "after_insert": "avientek.events.customer.after_insert",
         "validate": [
