@@ -86,6 +86,8 @@ fixtures = [
 					"Purchase Order Item-set_so_eta",
 					"Purchase Order-avientek_eta",
 					"Purchase Order-custom_shipping_mode",
+					"Quotation-custom_order_stage",
+					"Sales Order-custom_order_stage",
 					"Purchase Order-avientek_display_currency",
 					"Purchase Order-avientek_total",
 					"Purchase Order-avientek_grand_total",
@@ -741,6 +743,8 @@ doc_events = {
         ],
         "validate": [
             "avientek.events.sales_order.validate_customer_company",
+            # #0645: Order Stage follows the Quotation (read-only here).
+            "avientek.events.order_stage.set_sales_order_stage_from_quotation",
             "avientek.events.sales_order.validate_exchange_rate_v2",
             # Sridhar 2026-05-24: server-side belt-and-braces with the
             # JS button-strip in quotation.js refresh. Blocks SO creation
@@ -824,6 +828,8 @@ doc_events = {
             "avientek.api.quotation_dual_approval_block.enforce_l1_l2_different_users",
             # Rahul 2026-10-13: Free Stock (Company) on each line.
             "avientek.events.quotation.set_free_stock_company",
+            # #0645: Order Stage (Pipeline / Confirmed) mandatory at 100%.
+            "avientek.events.order_stage.validate_quotation_order_stage",
         ],
         "before_save": [
             "avientek.events.quotation.run_calculation_pipeline",
@@ -865,6 +871,8 @@ doc_events = {
             # #0572: drop float noise on totals so a recomputed-but-equal
             # value doesn't trip "Cannot Update After Submit".
             "avientek.events.quotation.snap_float_noise_to_stored",
+            # #0645: Order Stage (Pipeline / Confirmed) mandatory at 100%.
+            "avientek.events.order_stage.validate_quotation_order_stage",
         ],
         "on_update_after_submit": [
             "avientek.api.quotation_high_probability.on_update_after_submit",
@@ -894,6 +902,8 @@ doc_events = {
             # 2026-06-02 deploy. Adding to on_update_after_submit catches
             # the 1→1 case; on_cancel below catches the 1→2 case.
             "avientek.events.quotation.sync_workflow_status",
+            # #0645: copy a changed Order Stage to the Sales Orders.
+            "avientek.events.order_stage.sync_order_stage_to_sales_orders",
         ],
         "on_cancel": [
             # Sridhar ERP-TKT-7 2026-06-05: workflow_status sync on cancel.
@@ -1061,7 +1071,11 @@ doc_events = {
             # via public/js/delivery_note.js.
             "avientek.events.delivery_note.validate_void_state",
         ],
-        "validate": "avientek.events.delivery_note.validate_item_tax_template",
+        "validate": [
+            "avientek.events.delivery_note.validate_item_tax_template",
+            # #0645: no delivery against a Pipeline Order Sales Order.
+            "avientek.events.order_stage.block_delivery_for_pipeline_orders",
+        ],
         "before_submit": [
             # Jithin 2026-06-19: block submit if Draft was voided.
             # MUST run before batch_negative_guard so we throw a clear
