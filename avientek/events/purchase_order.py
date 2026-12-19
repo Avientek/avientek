@@ -584,6 +584,66 @@ def _eta_values(note, eta_date):
 	return values
 
 
+# #0646: how many inter-company steps "Set SO ETA" follows after the first
+# one. Live chains are at most 3 companies deep; the cap only stops a bad
+# link loop from running forever.
+_MAX_ETA_HOPS = 6
+
+
+def _propagate_eta_to_final_sales_orders(po_item_name, eta, eta_date, visited):
+	"""Walk inter-company PO line -> its Sales Order line -> that line's
+	inter-company PO line -> ... and copy the ETA onto each, with history.
+
+	Before #0646 the ETA stopped at the first inter-company PO (e.g.
+	PO-FZCO -> SO-FZCO -> PO-LLC), so the customer's Sales Order (SO-LLC)
+	never got it. Cancelled documents are skipped; nothing is written when
+	there is no ETA to copy."""
+	if not _eta_values(eta, eta_date):
+		return
+
+	for _ in range(_MAX_ETA_HOPS):
+		if not po_item_name or po_item_name in visited:
+			return
+		visited.add(po_item_name)
+
+		so_item_name = frappe.db.get_value("Purchase Order Item", po_item_name, "sales_order_item")
+		if not so_item_name or so_item_name in visited:
+			return
+		visited.add(so_item_name)
+
+		so_row = frappe.db.get_value(
+			"Sales Order Item", so_item_name,
+			["parent", "eta_history", "purchase_order_item"], as_dict=True,
+		)
+		if not so_row or frappe.db.get_value("Sales Order", so_row.parent, "docstatus") == 2:
+			return
+
+		so_history = append_to_eta_list(eta, so_row.eta_history, eta_date)
+		frappe.db.set_value("Sales Order Item", so_item_name, {
+			**_eta_values(eta, eta_date),
+			"eta_history": json.dumps(so_history),
+			"eta_history_text": set_history(so_history),
+		}, update_modified=False)
+
+		next_po_item = so_row.purchase_order_item
+		if not next_po_item or next_po_item in visited:
+			return
+		next_po = frappe.db.get_value(
+			"Purchase Order Item", next_po_item, ["parent", "eta_history"], as_dict=True
+		)
+		if not next_po or frappe.db.get_value("Purchase Order", next_po.parent, "docstatus") == 2:
+			return
+
+		po_history = append_to_eta_list(eta, next_po.eta_history, eta_date)
+		frappe.db.set_value("Purchase Order Item", next_po_item, {
+			**_eta_values(eta, eta_date),
+			"eta_history": json.dumps(po_history),
+			"eta_history_text": set_history(po_history),
+		}, update_modified=False)
+
+		po_item_name = next_po_item
+
+
 def update_eta(item):
 	eta = item.avientek_eta
 	eta_date = item.get("eta") or None
@@ -649,6 +709,13 @@ def update_eta(item):
 				"eta_history": json.dumps(po_eta_history),
 				"eta_history_text": set_history(po_eta_history)
 			}, update_modified=False)
+
+			# #0646 (Orders.Mea): carry on past the inter-company PO to the
+			# customer's Sales Order (and any further inter-company hop).
+			_propagate_eta_to_final_sales_orders(
+				so_child_doc.purchase_order_item, eta, eta_date,
+				visited={item.name, item.sales_order_item},
+			)
 
 	# Update ETA history in the current Purchase Order line item
 	po_eta_history = append_to_eta_list(eta, item.eta_history, eta_date)
