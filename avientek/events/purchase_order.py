@@ -730,6 +730,12 @@ def update_eta(item):
 		"eta_history": json.dumps(po_eta_history),
 		"eta_history_text": set_history(po_eta_history),
 	}
+	# #0647 (Sg): "Set SO ETA" reloads the form after this call, so a Factory
+	# Release Date typed on the line but not yet saved with "Update" was
+	# thrown away. Save it together with the ETA. A blank value is not
+	# written, so it never wipes a date that is already saved.
+	if item.get("factory_release_date"):
+		po_values["factory_release_date"] = item.get("factory_release_date")
 	frappe.db.set_value("Purchase Order Item", item.name, po_values)
 	# po_validate passes the live row of a document that is about to be
 	# saved — keep it in step, or the save writes the old history back.
