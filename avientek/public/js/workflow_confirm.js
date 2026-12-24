@@ -47,6 +47,9 @@ $(document).on('app_ready', function () {
 												&mdash; ${from_state} &rarr; <b>${to_state}</b>
 											</p>
 										</div>
+										${frm.approval_reason_html
+											? `<div style="font-size: 13px; padding: 8px 10px; background: var(--bg-orange); border-radius: 8px;">${frm.approval_reason_html}</div>`
+											: ''}
 									`
 								},
 								{

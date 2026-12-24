@@ -252,7 +252,7 @@ fixtures = [
 # include js, css files in header of desk.html
 # app_include_css = "/assets/avientek/css/avientek.css"
 app_include_js = [
-    "/assets/avientek/js/workflow_confirm.js?v=5",
+    "/assets/avientek/js/workflow_confirm.js?v=6",
     "/assets/avientek/js/brand_access.js?v=11",
     "/assets/avientek/js/item_defaults_filler.js?v=3",
     "/assets/avientek/js/number_card_click_fix.js?v=1",
