@@ -375,6 +375,32 @@ function _apply_high_probability_lock(frm) {
     );
 }
 
+// #0650: while a quote waits for approval, show why it needs Level 1 / Level 2.
+// workflow_confirm.js repeats frm.approval_reason_html in the confirm box.
+function _show_approval_reasons(frm) {
+    frm.approval_reason_html = "";
+    const waiting = ["Pending L1 Approval", "Pending L2 Approval"];
+    if (frm.is_new() || !waiting.includes(frm.doc.workflow_state)) return;
+    const name = frm.doc.name;
+    frappe.call({
+        method: "avientek.api.quotation_approval_reason.get_approval_reasons",
+        args: { quotation: name },
+        callback(r) {
+            const out = r.message;
+            if (!out || !out.reasons.length || frm.doc.name !== name) return;
+            const rows = out.reasons.map((x) =>
+                `<li>${frappe.utils.escape_html(x.text)} <b>${__("Needs Level {0} approval.", [x.level])}</b></li>`
+            ).join("");
+            const margins = out.margins_ok ? `<div>${__("All brand margins are within the limit.")}</div>` : "";
+            frm.approval_reason_html =
+                `<div class="quote-approval-reason"><b>${__("Reason for approval")}</b>` +
+                `<ul style="margin: 4px 0; padding-left: 18px;">${rows}</ul>${margins}</div>`;
+            frm.layout.message.find(".quote-approval-reason").closest(".form-message").remove();
+            frm.layout.show_message(frm.approval_reason_html, "orange", true);
+        },
+    });
+}
+
 frappe.ui.form.on('Quotation', {
 
     setup(frm) {
@@ -3962,6 +3988,8 @@ frappe.ui.form.on('Quotation', {
         // + Approve/Reject buttons for users with the approver role
         // (quote_l2_approver_roles via Avientek Settings).
         _render_pending_probability_ui(frm);
+        // #0650: why this quote needs Level 1 / Level 2 approval.
+        _show_approval_reasons(frm);
     },
 });
 
