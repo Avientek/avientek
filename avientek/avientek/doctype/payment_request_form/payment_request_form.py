@@ -1712,17 +1712,40 @@ def _resolve_ref_name(row, target_doctype, name):
 
     Credit Note rows always resolve to the credit note in reference_name
     (older rows stored the ORIGINAL invoice, or nothing, in
-    document_reference). Any other row with a blank document_reference falls
-    back to reference_name when that is a real document of the target type.
+    document_reference). Any other row whose document_reference is blank or not
+    a real document falls back to reference_name when that is one.
     """
     ref_name = (row.reference_name or "").strip()
     if (row.reference_doctype or "").strip() == "Credit Note" and ref_name \
             and frappe.db.exists("Sales Invoice", ref_name):
         return ref_name
-    if not name and ref_name and target_doctype \
+    # Debit Note rows store "Standalone Return" and Payment Entry rows store
+    # "Receive: RV-..." in document_reference, so a value that is not a real
+    # document falls back to reference_name as well.
+    if ref_name and target_doctype \
+            and not (name and frappe.db.exists(target_doctype, name)) \
             and frappe.db.exists(target_doctype, ref_name):
         return ref_name
     return name
+
+
+def _append_pdf(merger, pdf_bytes):
+    """Append a PDF to the combined PDF, even when its bookmarks are broken.
+
+    pypdf reads the named destinations of every file it appends and raises on
+    a malformed one, so one badly made attachment stopped the whole combined
+    PDF. Such a file is added page by page instead, without its bookmarks.
+    """
+    from pypdf import PdfReader
+
+    try:
+        # merge() reads this only after it has copied the pages, so check first
+        PdfReader(io.BytesIO(pdf_bytes)).named_destinations
+    except Exception:
+        for page in PdfReader(io.BytesIO(pdf_bytes)).pages:
+            merger.add_page(page)
+        return
+    merger.append(io.BytesIO(pdf_bytes))
 
 def _get_customer_credit_documents(args):
     """Fetch Credit Notes (return Sales Invoices) and credit Journal Entries for a customer."""
@@ -3283,7 +3306,7 @@ def _build_combined_pdf_bytes(docname, progress_cb=None):
             f"frappe.get_print returned empty bytes for Payment Request Form {docname} "
             f"using print format {print_format_name!r}"
         )
-    merger.append(io.BytesIO(pdf_bytes))
+    _append_pdf(merger, pdf_bytes)
     appended += 1
     _step(_("Rendered Payment Voucher"))
 
@@ -3543,7 +3566,7 @@ def _build_combined_pdf_bytes(docname, progress_cb=None):
                 continue
             pdf_bytes = _read_local_pdf(fu_norm)
             if pdf_bytes:
-                merger.append(io.BytesIO(pdf_bytes))
+                _append_pdf(merger, pdf_bytes)
                 appended += 1
                 appended_urls.add(fu_norm)
         _step(_("Reference {0}/{1} — {2} attachment").format(_ref_idx, ref_count, ref_type_lbl))
@@ -3557,7 +3580,7 @@ def _build_combined_pdf_bytes(docname, progress_cb=None):
             for _po in (r.get("pos") or [r["po"]]):
                 po_pdf = po_pdf_cache.get(_po)
                 if po_pdf:
-                    merger.append(io.BytesIO(po_pdf))
+                    _append_pdf(merger, po_pdf)
                     appended += 1
             _step(_("Reference {0}/{1} — Purchase Order").format(_ref_idx, ref_count))
 
@@ -3565,7 +3588,7 @@ def _build_combined_pdf_bytes(docname, progress_cb=None):
                 for _qn in (r.get("qns") or [r["qn"]]):
                     q_pdf = qn_pdf_cache.get(_qn)
                     if q_pdf:
-                        merger.append(io.BytesIO(q_pdf))
+                        _append_pdf(merger, q_pdf)
                         appended += 1
                 _step(_("Reference {0}/{1} — Quotation").format(_ref_idx, ref_count))
             else:
@@ -3588,13 +3611,13 @@ def _build_combined_pdf_bytes(docname, progress_cb=None):
     if _issued_letter_url:
         pdf_bytes = _read_local_pdf_or_image(_issued_letter_url)
         if pdf_bytes:
-            merger.append(io.BytesIO(pdf_bytes))
+            _append_pdf(merger, pdf_bytes)
             appended += 1
         _step(_("Issued bank letter"))
     if _supplier_bank_letter_url:
         pdf_bytes = _read_local_pdf_or_image(_supplier_bank_letter_url)
         if pdf_bytes:
-            merger.append(io.BytesIO(pdf_bytes))
+            _append_pdf(merger, pdf_bytes)
             appended += 1
         _step(_("Supplier bank letter"))
 
@@ -3612,7 +3635,7 @@ def _build_combined_pdf_bytes(docname, progress_cb=None):
         _addl_appended_urls.add(attach_url)
         pdf_bytes = _read_local_pdf(addl.attachment)
         if pdf_bytes:
-            merger.append(io.BytesIO(pdf_bytes))
+            _append_pdf(merger, pdf_bytes)
             appended += 1
         _step(_("Additional document"))
 
@@ -3624,7 +3647,7 @@ def _build_combined_pdf_bytes(docname, progress_cb=None):
     for f in sidebar_pdfs:
         pdf_bytes = _read_local_pdf(f.file_url)
         if pdf_bytes:
-            merger.append(io.BytesIO(pdf_bytes))
+            _append_pdf(merger, pdf_bytes)
             appended += 1
         _step(_("PRF attachment — {0}").format(f.file_name or f.file_url))
 
