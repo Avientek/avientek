@@ -1906,3 +1906,36 @@ try:
 	_patch_supplier_keeps_existing_group()
 except Exception:
 	pass
+
+
+def _patch_e_waybill_check_without_company_gstin():
+	"""#0651: Delivery Notes and Sales Invoices of non-Indian companies must open.
+
+	India Compliance 15.35 stopped skipping documents where both GSTINs are
+	blank in is_e_waybill_applicable, and then reads the state code from
+	company_gstin. For an Overseas customer of a company without a GSTIN,
+	opening the document failed with "'NoneType' object is not subscriptable".
+	An e-Waybill needs a company GSTIN, so without one it is not applicable.
+	"""
+	from india_compliance.gst_india.overrides import delivery_note, sales_invoice
+
+	original = sales_invoice.is_e_waybill_applicable
+	if getattr(original, "_avientek_gstin_guard", False):
+		return
+
+	def is_e_waybill_applicable(doc, gst_settings=None):
+		if not doc.get("company_gstin"):
+			return False
+		return original(doc, gst_settings)
+
+	is_e_waybill_applicable._avientek_gstin_guard = True
+	sales_invoice.is_e_waybill_applicable = is_e_waybill_applicable
+	# delivery_note.py imports the function by name
+	delivery_note.is_e_waybill_applicable = is_e_waybill_applicable
+
+
+try:
+	_patch_e_waybill_check_without_company_gstin()
+except Exception:
+	# india_compliance not installed
+	pass
