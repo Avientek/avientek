@@ -962,6 +962,7 @@ doc_events = {
             "avientek.stock.batch_negative_guard.warn_backdated_batch_insertion",
             "avientek.stock.batch_negative_guard.check_batches_remain_positive",
         ],
+        "on_submit": "avientek.stock.batch_negative_guard.check_batches_after_overlapping_submit",
     },
     "Purchase Invoice": {
         "before_validate": [
@@ -1038,7 +1039,11 @@ doc_events = {
             "avientek.stock.batch_negative_guard.warn_backdated_batch_insertion",
             "avientek.stock.batch_negative_guard.check_batches_remain_positive",
         ],
-        "on_submit": "avientek.events.sales_invoice_reward_incentive.book_reward_incentive_jv",
+        "on_submit": [
+            # First, so nothing else is booked when the batch stock is gone.
+            "avientek.stock.batch_negative_guard.check_batches_after_overlapping_submit",
+            "avientek.events.sales_invoice_reward_incentive.book_reward_incentive_jv",
+        ],
         "on_cancel": "avientek.events.sales_invoice_reward_incentive.cancel_reward_incentive_jv",
     },
     "Journal Entry": {
@@ -1089,7 +1094,10 @@ doc_events = {
             "avientek.stock.batch_negative_guard.warn_backdated_batch_insertion",
             "avientek.stock.batch_negative_guard.check_batches_remain_positive",
         ],
-        "on_submit": "avientek.events.warranty.on_delivery_note_submit",
+        "on_submit": [
+            "avientek.stock.batch_negative_guard.check_batches_after_overlapping_submit",
+            "avientek.events.warranty.on_delivery_note_submit",
+        ],
         "on_cancel": "avientek.events.warranty.on_delivery_note_cancel",
     },
     "Stock Entry": {
@@ -1108,6 +1116,7 @@ doc_events = {
             "avientek.stock.batch_negative_guard.warn_backdated_batch_insertion",
             "avientek.stock.batch_negative_guard.check_batches_remain_positive",
         ],
+        "on_submit": "avientek.stock.batch_negative_guard.check_batches_after_overlapping_submit",
     },
     "DocShare": {
         "before_insert": "avientek.events.docshare.auto_share_po_with_write",

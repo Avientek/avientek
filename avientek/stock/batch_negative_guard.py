@@ -221,7 +221,107 @@ def check_batches_remain_positive(doc, method=None):
 	)
 
 
+def check_batches_after_overlapping_submit(doc, method=None):
+	"""Block a submit that used batch stock another user took at the same moment.
+
+	BN20904 (MAT-STE-00837 / MAT-STE-00839, 2026-10-15): the second transfer was
+	submitted before the first had finished. A transaction does not see what
+	others commit after it started, so it picked the unit the first one had just
+	taken and the batch went to -1. `check_batches_remain_positive` cannot stop
+	this: it has the same old view, and batches picked automatically are not on
+	the document yet at before_submit.
+
+	Runs on_submit, when the batches are known. ERPNext updates the Batch row of
+	every batch it uses, so once we hold those rows any other document using them
+	has either committed (we see it here) or will wait and run this check itself.
+	Only a change made by such an overlapping document blocks the submit.
+	"""
+	if doc.doctype in ("Sales Invoice", "Purchase Invoice") and not doc.get("update_stock"):
+		return
+	if getattr(doc.flags, "ignore_avientek_negative_batch_guard", False):
+		return
+
+	used = _get_submitted_outward_batches(doc)
+	if not used:
+		return
+
+	# Same order everywhere, so that two documents do not wait for each other
+	for batch_no in sorted({row.batch_no for row in used}):
+		frappe.db.sql("SELECT name FROM `tabBatch` WHERE name = %s FOR UPDATE", (batch_no,))
+
+	# First look without locks on the ledger: what others have committed by now
+	overlapping = []
+	latest_db = _open_second_connection()
+	try:
+		for row in used:
+			key = (row.item_code, row.warehouse, row.batch_no)
+			seen = _get_current_batch_balance(*key, exclude_voucher=doc.name)
+			latest = _get_current_batch_balance(*key, exclude_voucher=doc.name, db=latest_db)
+			if latest < seen - 0.0001 and latest + float(row.qty) < -0.0001:
+				overlapping.append(row)
+	finally:
+		latest_db.close()
+
+	# A lower figure can also be stock received earlier in this same transaction,
+	# so confirm with a locking read, which sees both that and the latest commits
+	blocked = [
+		row
+		for row in overlapping
+		if _get_current_batch_balance(row.item_code, row.warehouse, row.batch_no, lock=True) < -0.0001
+	]
+	if not blocked:
+		return
+
+	frappe.throw(
+		_("Another document used the same batch stock while this one was being submitted:<br><br>{0}"
+		  "<br><br>Nothing was saved. Please refresh and submit again.").format(
+			"<br>".join(
+				_("Batch <b>{0}</b> of item <b>{1}</b> in <b>{2}</b>").format(
+					row.batch_no, row.item_code, row.warehouse
+				)
+				for row in blocked
+			)
+		),
+		title=_("Batch Stock Just Used"),
+	)
+
+
 # ---------------------------------------------------------------- collectors
+
+
+def _get_submitted_outward_batches(doc):
+	"""Net quantity this document takes, per item, warehouse and batch."""
+	return frappe.db.sql(
+		"""
+		SELECT sle.item_code, sle.warehouse, sbe.batch_no, SUM(sbe.qty) AS qty
+		FROM `tabStock Ledger Entry` sle
+		INNER JOIN `tabSerial and Batch Entry` sbe
+			ON sbe.parent = sle.serial_and_batch_bundle
+		WHERE sle.voucher_type = %s
+		  AND sle.voucher_no = %s
+		  AND sle.is_cancelled = 0
+		  AND sbe.batch_no IS NOT NULL AND sbe.batch_no != ''
+		GROUP BY sle.item_code, sle.warehouse, sbe.batch_no
+		HAVING SUM(sbe.qty) < 0
+		""",
+		(doc.doctype, doc.name),
+		as_dict=True,
+	)
+
+
+def _open_second_connection():
+	"""A connection of its own, so its reads are not tied to our transaction."""
+	from frappe.database import get_db
+
+	db = frappe.db
+	return get_db(
+		host=db.host,
+		user=db.user,
+		password=db.password,
+		port=db.port,
+		cur_db_name=db.cur_db_name,
+		socket=db.socket,
+	)
 
 
 def _collect_outward_batch_deltas(doc):
@@ -314,8 +414,11 @@ def _legacy_direction(doctype, doc):
 # ----------------------------------------------------------- balance queries
 
 
-def _get_current_batch_balance(item_code, warehouse, batch_no, exclude_voucher=None):
+def _get_current_batch_balance(item_code, warehouse, batch_no, exclude_voucher=None, db=None, lock=False):
 	"""True per-batch balance via direct SQL.
+
+	`db` reads over another connection. `lock` reads the latest committed rows
+	instead of the ones visible when our transaction started.
 
 	Counts:
 	  (a) Legacy SLEs with batch_no on the row AND no SBB attached.
@@ -332,8 +435,9 @@ def _get_current_batch_balance(item_code, warehouse, batch_no, exclude_voucher=N
 		"batch_no": batch_no,
 		"exclude": exclude_voucher or "",
 	}
+	lock_clause = "LOCK IN SHARE MODE" if lock else ""
 
-	res = frappe.db.sql(
+	res = (db or frappe.db).sql(
 		f"""
 		SELECT
 			COALESCE((
@@ -345,6 +449,7 @@ def _get_current_batch_balance(item_code, warehouse, batch_no, exclude_voucher=N
 				  AND sle.is_cancelled = 0
 				  AND (sle.serial_and_batch_bundle IS NULL OR sle.serial_and_batch_bundle = '')
 				  {legacy_extra}
+				{lock_clause}
 			), 0)
 			+
 			COALESCE((
@@ -357,6 +462,7 @@ def _get_current_batch_balance(item_code, warehouse, batch_no, exclude_voucher=N
 				  AND sbe.batch_no = %(batch_no)s
 				  AND sle.is_cancelled = 0
 				  {sbe_extra}
+				{lock_clause}
 			), 0)
 			AS balance
 		""",
