@@ -1729,6 +1729,28 @@ BRAND_FILTER_REPORTS = [
 ]
 
 
+# Shown as charts on the Selling, Buying and Sales Team pages
+TRENDS_REPORTS = ("Sales Order Trends", "Purchase Order Trends")
+
+
+def _set_only_permitted_company(report_name, filters):
+	"""Fill Company on the trends charts for users with one permitted company.
+
+	The charts take the user's default company. When that is the site default
+	and the user is not permitted for it, Frappe returns nothing and the chart
+	fails with "Company is mandatory" each time the page opens. With more than
+	one permitted company the choice stays with the user (Session Defaults).
+	"""
+	if report_name not in TRENDS_REPORTS or filters.get("company"):
+		return
+	if frappe.defaults.get_user_default("Company"):
+		return
+	permissions = frappe.permissions.get_user_permissions(frappe.session.user)
+	permitted = {p.get("doc") for p in permissions.get("Company", [])}
+	if len(permitted) == 1:
+		filters["company"] = permitted.pop()
+
+
 @frappe.whitelist()
 def restricted_query_report_run(
 	report_name=None, filters=None, page_length=None, are_default_filters=None,
@@ -1789,6 +1811,8 @@ def restricted_query_report_run(
 		if not filters.get("item_group"):
 			if len(ig_perms) == 1:
 				filters["item_group"] = ig_perms[0]
+
+	_set_only_permitted_company(report_name, filters)
 
 	result = original_run(
 		report_name=report_name, filters=json.dumps(filters), page_length=page_length,
