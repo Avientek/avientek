@@ -108,6 +108,7 @@ _LC_REQUIRED_FIELDS = (
 class PaymentRequestForm(Document):
 	def validate(self):
 		self._guard_bank_edits_after_submit()
+		self._validate_issued_bank_company()
 		self._set_internal_transfer_title()
 		self._dedupe_attachments()
 		self._set_is_internal_party()
@@ -137,7 +138,26 @@ class PaymentRequestForm(Document):
 		"""#0638: Frappe skips validate on a submitted-document save, so the
 		Finance-Controller-only rule for the fields opened by #0638 lives here."""
 		self._guard_fc_only_edits_after_submit()
+		self._validate_issued_bank_company()
 		self._set_is_internal_party()
+
+	def _validate_issued_bank_company(self):
+		"""The Issued Bank must be an account of the PRF's own company. The
+		picker only lists those, but changing Company afterwards kept the bank
+		of the old company. Submitted PRFs are checked only when the bank is
+		changed, so older ones can still be processed."""
+		if not self.get("issued_bank") or not self.get("company"):
+			return
+		if self.docstatus != 0 and not self.has_value_changed("issued_bank"):
+			return
+		bank_company = frappe.db.get_value("Bank Account", self.issued_bank, "company")
+		if bank_company and bank_company != self.company:
+			frappe.throw(
+				_("Issued Bank {0} belongs to {1}, but this Payment Request Form is for {2}. Please select a bank account of {2}.").format(
+					self.issued_bank, bank_company, self.company
+				),
+				title=_("Wrong Issued Bank"),
+			)
 
 	def _guard_fc_only_edits_after_submit(self):
 		before = self.get_doc_before_save()

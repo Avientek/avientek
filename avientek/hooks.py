@@ -991,6 +991,7 @@ doc_events = {
     },
     "Sales Invoice": {
         "before_validate": [
+            "avientek.events.sales_invoice.clear_unused_discount_dates",
             # #0618: zero-rated (KSA) documents get matching zero-rated item tax templates.
             "avientek.events.utils.align_zero_rated_item_tax_template",
             "avientek.events.utils.fill_missing_item_defaults",
