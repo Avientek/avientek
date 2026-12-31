@@ -670,6 +670,21 @@ frappe.ui.form.on('Payment Request Form', {
         // Auto-pick naming series when company changes on a new doc
         // (Sridhar 2026-05-05 #12).
         _apply_naming_series_by_company(frm);
+
+        // The Issued Bank must belong to the PRF's company: clear it (and the
+        // account details fetched from it) when it is another company's bank.
+        const bank = frm.doc.issued_bank;
+        if (!bank || !frm.doc.company || frm.doc.docstatus !== 0) return;
+        frappe.db.get_value("Bank Account", bank, "company").then(r => {
+            const bank_company = r && r.message && r.message.company;
+            if (!bank_company || bank_company === frm.doc.company || frm.doc.issued_bank !== bank) return;
+            frm.set_value({ issued_bank: "", account: "", account_no: "", issued_currency: "" });
+            frappe.show_alert({
+                message: __("Issued Bank {0} belongs to {1} and was cleared. Please select a bank of {2}.",
+                    [bank, bank_company, frm.doc.company]),
+                indicator: "orange",
+            }, 8);
+        });
     },
 
     payment_type: function(frm) {

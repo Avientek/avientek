@@ -162,3 +162,13 @@ def create_payment_request(source_name, target_doc=None, args=None):
     )
 
     return target_doc
+
+
+def clear_unused_discount_dates(doc, method=None):
+	"""ERPNext gives every Payment Schedule row a Discount Date (the invoice
+	date), even when the row has no discount, and then refuses a Due Date
+	before it. An advance that was due before the invoice date therefore
+	stopped the invoice with "Due Date must be after Discount Date"."""
+	for row in doc.get("payment_schedule") or []:
+		if row.get("discount_date") and not flt(row.get("discount")):
+			row.discount_date = None
