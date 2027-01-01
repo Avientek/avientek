@@ -1287,6 +1287,15 @@ frappe.ui.form.on('Payment Request Form', {
 		});
 	},
 
+    // Name of the document a reference row opens. Debit Note rows store
+    // "Standalone Return" and Payment Entry rows "Receive: RV-..." in
+    // document_reference; the real document number is then in reference_name.
+    _get_reference_target: function(row) {
+        const ref = (row.document_reference || "").trim();
+        const placeholder = ref === "Standalone Return" || /^(Receive|Pay|Internal Transfer):/.test(ref);
+        return (placeholder && row.reference_name) || ref || row.reference_name;
+    },
+
     // Map reference_doctype select values to actual Frappe DocType names
     _get_actual_doctype: function(ref_doctype) {
         const map = {
@@ -1600,7 +1609,7 @@ frappe.ui.form.on('Payment Request Form', {
                 // reference_name is the user-typed supplier invoice number
                 // (Sridhar 2026-05-09). Fall back to reference_name for
                 // legacy rows that pre-date this change.
-                const link_target = row.doc.document_reference || row.doc.reference_name;
+                const link_target = frm.events._get_reference_target(row.doc);
                 if (!link_target) return;
 
                 let $row_el = $(row.row);
@@ -1612,7 +1621,7 @@ frappe.ui.form.on('Payment Request Form', {
                 // This prevents an empty Invoice cell on JV / PO rows
                 // from navigating when clicked.
                 let $ref_cell = null;
-                if (row.doc.document_reference) {
+                if (link_target === (row.doc.document_reference || "").trim()) {
                     $ref_cell = $row_el.find(
                         ".grid-static-col[data-fieldname='document_reference'], " +
                         "[data-fieldname='document_reference'] .static-area, " +
@@ -2849,7 +2858,7 @@ frappe.ui.form.on('Payment Request Reference', {
         let row = locals[cdt][cdn];
         // Sridhar 2026-05-09: prefer document_reference as the link target;
         // fall back to reference_name for legacy rows.
-        const link_target = row.document_reference || row.reference_name;
+        const link_target = frm.events._get_reference_target(row);
         if (link_target && row.reference_doctype !== "Manual") {
             frm.events._show_view_preview(frm, row.reference_doctype, link_target, row.idx);
         }
