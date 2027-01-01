@@ -1,5 +1,32 @@
+// The UAE e-invoice app asks "Is this an export?" on submit for every billing
+// address outside the UAE, in every company. Its Save is refused while no
+// e-invoicing provider is enabled, so the invoice could not be submitted.
+// Ask only for UAE companies with a provider enabled.
+function limit_uae_scenario_popup() {
+    const scenario = window.qcs_uae_einvoice && window.qcs_uae_einvoice.scenario;
+    if (!scenario || !scenario.collect || scenario.collect.limited) return;
+
+    const ask = scenario.collect;
+    scenario.collect = async function(frm) {
+        const company = await frappe.db.get_value("Company", frm.doc.company, "country");
+        const country = company && company.message && company.message.country;
+        if (country && country !== "United Arab Emirates") return true;
+
+        const summary = await frappe.call({
+            method: "qcs_uae_einvoice.einvoice.data.get_form_summary",
+            args: { reference_doctype: frm.doctype, reference_name: frm.doc.name },
+        });
+        if (summary && summary.message && !summary.message.provider_enabled) return true;
+
+        return ask(frm);
+    };
+    scenario.collect.limited = true;
+}
+
 frappe.ui.form.on('Sales Invoice', {
     refresh: function(frm) {
+        limit_uae_scenario_popup();
+
         if (frm.doc.docstatus === 1) {
             frm.add_custom_button("Payment Request Form", function() {
                 frappe.model.open_mapped_doc({
